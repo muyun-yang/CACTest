@@ -1,0 +1,3 @@
+[submodule "self_consistency"]
+	path = self_consistency
+	url = git@github.com:muyun-yang/self-consistency.git
