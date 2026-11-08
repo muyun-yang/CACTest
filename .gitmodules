@@ -1,3 +1,9 @@
 [submodule "self_consistency"]
 	path = self_consistency
 	url = git@github.com:muyun-yang/self-consistency.git
+[submodule "budget_forcing"]
+	path = budget_forcing
+	url = git@github.com:ml7523/budget-forcing.git
+[submodule "adaptive_restart"]
+	path = adaptive_restart
+	url = git@github.com:bowenwan6/adaptive-restart.git
