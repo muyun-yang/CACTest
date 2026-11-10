@@ -7,3 +7,6 @@
 [submodule "adaptive_restart"]
 	path = adaptive_restart
 	url = git@github.com:bowenwan6/adaptive-restart.git
+[submodule "shared_state_builder"]
+	path = shared_state_builder
+	url = https://github.com/ml7523/shared-state-builder.git
