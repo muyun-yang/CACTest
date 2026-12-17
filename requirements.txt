@@ -1,0 +1,2 @@
+# CPU review environment only; inference environments are method-specific.
+-r environments/requirements-eval.txt

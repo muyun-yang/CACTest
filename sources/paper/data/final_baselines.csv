@@ -1,0 +1,10 @@
+method,budget,accuracy_percent,mean_tokens,latency_seconds,truncation_percent,evidence
+SC,1024,0.5,1023.34,22.625079747994995,99.75,raw-log verified
+SC,2048,3.0,1994.775,44.79977642541,89.5,raw-log verified
+SC,4096,33.5,3469.805,79.78900359383496,57.5,raw-log verified
+BF,1024,7.5,979.01,44.34,68.0,team slides
+BF,2048,28.5,1822.42,90.30,37.5,team slides
+BF,4096,52.5,2844.49,156.50,13.5,team slides
+Adaptive,1024,63.0,755,,,team slides - offline replay
+Adaptive,2048,75.0,1449,,,team slides - offline replay
+Adaptive,4096,83.5,2331,,,team slides - offline replay

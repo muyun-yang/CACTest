@@ -1,0 +1,711 @@
+\documentclass[conference]{IEEEtran}
+% Based on the supplied conference_101719.tex. IEEE margins/fonts are unchanged.
+\usepackage[T1]{fontenc}
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\newcommand{\pending}[1]{\textcolor{red!70!black}{\textbf{[Pending: #1]}}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcommand{\methodsc}{SC ($N=2$)}
+\begin{document}
+\title{Test-Time Compute for Mathematical Reasoning:\\A Survey and Empirical Study}
+\author{\IEEEauthorblockN{Muyun Yang, Yuetong Lin, Bowen Wang, and Chen Shi}
+\IEEEauthorblockA{Columbia University, New York, USA\\
+Group 10, Scaling LLMs: Systems, Optimization, and Emerging Paradigms\\
+\url{https://github.com/muyun-yang/CACTest}}}
+\maketitle
+
+
+\begin{abstract}
+Test-time computation can be allocated to alternative solutions, a longer reasoning
+chain, or decisions about whether to continue, branch, restart, or answer. We survey
+nine core papers and compare the assumptions behind these mechanisms. Our empirical
+study examines self-consistency (SC), budget forcing (BF), adaptive continuation,
+and learned action selection with a frozen Qwen3-14B executor on a fixed set of
+200 MATH training-source questions. At total generated-token caps of 1024, 2048,
+and 4096, two-sample SC obtains shared-evaluator automatic accuracies of 0.5\%,
+3.0\%, and 33.5\%; the team-reported BF scores are 7.5\%, 28.5\%, and 52.5\%.
+Adaptive continuation trades 1.5--5.5 percentage points of accuracy for approximately
+10--20\% fewer charged tokens against its own forced-answer reference in offline
+replay. At cap 4096, three learned controller variants obtain 75--78\% automatic
+accuracy, without exceeding the 78\% Always Continue reference. We distinguish
+reproducible raw SC measurements from team-reported or replay-based results, and
+do not interpret different hardware or execution protocols as a unified latency
+ranking. The findings highlight completion, answer extraction, intervention policy,
+and accounting as determinants of observed compute--accuracy trade-offs. Post-hoc SC diagnostics also identify sensitivity to trailing answer-channel control tokens.
+\end{abstract}
+\begin{IEEEkeywords}
+test-time computation, mathematical reasoning, self-consistency, budget forcing,
+adaptive inference, action selection
+\end{IEEEkeywords}
+
+\section{Introduction}
+Increasing inference-time computation offers a way to improve a language model's
+answers without retraining its base parameters. A model can think longer, attempt
+several solutions, check an intermediate result, or abandon a weak attempt. These
+operations spend resources differently. More generated text need not improve an
+answer, and a set of short incomplete attempts may be less useful than one
+completed attempt. This makes allocation, rather than only the amount of compute,
+a central question for mathematical reasoning.
+
+Prior work studies complementary approaches. Self-consistency aggregates answers
+from sampled reasoning paths~\cite{wang2023sc}; budget forcing alters reasoning
+termination~\cite{muennighoff2025s1}; learned forecasts and self-evaluation inform
+adaptive generation~\cite{manvi2024adaptive,zabounidis2026reforc}. Verification can
+guide the search among proposals~\cite{lightman2023verify,snell2024optimal}.
+Their headline results use different models, training signals, budgets, and
+evaluation interfaces. We therefore compare the mechanisms and the assumptions
+needed to interpret their results, rather than treating published scores as a
+common leaderboard.
+
+Our project investigates three baseline strategies---SC, BF, and adaptive
+continuation---and a learned controller that selects an execution action.
+The final baseline input package contains 200 fixed MATH training-source
+questions; it is not the MATH-500 test set. Earlier local 1.7B experiments are
+retained only as a separate preliminary study. This scope differs from the
+original proposal's broader benchmark plan and the midpoint suggestion to focus
+on a small model. We report the work actually completed instead of relabeling
+these experiments as the originally planned benchmark.
+
+We ask three questions. \textbf{RQ1:} How do depth, breadth, verification, and
+adaptive control differ in required signals and charged resources?
+\textbf{RQ2:} What accuracy, actual token use, and measured latency are observed
+under explicit output caps, and which method comparisons are supported by the
+execution and evidence available? \textbf{RQ3:} Does a learned action selector
+improve on a fixed Continue reference under the team's state-and-completion
+protocol?
+
+Our contributions are a literature taxonomy, an empirical comparison with
+explicit protocol boundaries, and an analysis of learned routing and evaluation
+failure modes. The strongest directly reproducible baseline evidence is the
+complete three-budget SC archive. BF measurements and controller details below
+also use the final team presentation~\cite{teamdeck}; those sources are identified
+instead of being presented as independent raw-log verification. Negative
+controller results are retained: selecting diverse actions is not itself
+evidence of better task performance.
+\section{Background and Evaluation Concepts}
+\subsection{Reasoning Traces and Final Answers}
+A reasoning model receives a question and prompt, generates an intermediate trace, and eventually produces an answer. Qwen3 provides thinking and non-thinking behavior within the model family~\cite{yang2025qwen}. Our controlled runs enable thinking. Tokens emitted before the thinking-end delimiter are not automatically treated as final answers: a plausible number encountered while exploring an approach may later be rejected. Answer extraction therefore uses the answer-stage output, followed by mathematical equivalence checking.
+
+Let $x$ denote a problem, $g(x)$ its reference answer, and $y$ a generated trajectory. A grader maps the extracted prediction $\hat a(y)$ to
+\begin{equation}
+ z(x,y)=\mathbb{1}\{\hat a(y)\equiv g(x)\}.
+\end{equation}
+Here $\equiv$ denotes the evaluation system's mathematical equivalence relation, not raw string equality. Extraction failures and abstentions remain incorrect in the overall accuracy denominator. This convention distinguishes measured task success from conditional correctness among the subset that happens to return an answer.
+
+\subsection{Budgets Are Resource Contracts}
+For $N$ independent candidates with lengths $T_i$, a total output cap $B$ requires $\sum_i T_i\le B$. Our SC baseline assigns each candidate a maximum of $B/N$ and does not redistribute unused allowance after early termination. The cap is a ceiling, not an instruction to generate exactly that length. All actual model-generated tokens, including EOS, are charged; batch padding is excluded from the output-token count.
+
+More general actions may insert control text or discard sampled tokens. Their accounting must include those costs even when the text is absent from the selected final context. An output-token cap is not a FLOPs constraint. Prefilling a long context, generating tokens in a batch, invoking a verifier, and reprocessing a prefix can have different time and memory costs at the same charged output length. Consequently, we report accuracy against both actual tokens and measured latency, while avoiding claims about unmeasured FLOPs or energy.
+
+\subsection{Three Distinct Notions of Success}
+Candidate \emph{coverage} asks whether a useful answer exists among generated samples. A deployable selection rule asks whether it can identify that answer without access to gold. End-to-end accuracy additionally depends on extraction and final-answer formatting. These are different quantities. Repeated sampling can improve coverage without guaranteeing that majority vote or a reward model can select the correct candidate~\cite{brown2024monkeys}. An oracle used for diagnostic analysis must therefore be labeled as an upper bound, not included as a deployable baseline.
+
+\section{Taxonomy of Test-Time Compute Strategies}
+We organize the literature along three axes: where computation is spent, what signal directs it, and whether the mechanism requires additional training. Table~\ref{tab:taxonomy} identifies nine core papers. The categories overlap: a verifier can select parallel candidates, and an adaptive policy can allocate either depth or breadth.
+
+\begin{table*}[t]
+\caption{Nine core papers and their design assumptions. Reported effects refer to the cited studies, not measurements in our setup.}
+\label{tab:taxonomy}
+\centering\small
+\begin{tabularx}{\textwidth}{p{2.7cm}p{2.1cm}Y Y Y}
+\toprule
+Study & Main mechanism & Required signal or resource & Published finding or role & Limitation for transfer to our setup\\
+\midrule
+Wei et al.~\cite{wei2022cot} & Sequential derivation & Prompted intermediate steps & Reasoning exemplars can improve difficult tasks & Different model scale and prompting; not an allocation policy\\
+Wang et al.~\cite{wang2023sc} & Breadth and answer aggregation & Diverse samples; answer agreement & Reports +17.9 accuracy points on GSM8K over greedy CoT & More samples need enough answer-bearing paths; total-cap design matters\\
+Brown et al.~\cite{brown2024monkeys} & Repeated sampling & Many attempts; selection or verification & SWE-bench Lite: 15.9\% to 56\% with 250 samples & Finding a correct sample is not the same as choosing it\\
+Lightman et al.~\cite{lightman2023verify} & Process verification & Step-level supervision and verifier & Process verifier: 78\% on their representative MATH subset & Verifier labels, training, and inference have costs\\
+Snell et al.~\cite{snell2024optimal} & Compute allocation and search & Difficulty-dependent allocation; verifier or revisions & Reports over 4$\times$ efficiency versus best-of-$N$ in its setting & Gains depend on the proposal and verification setting\\
+Muennighoff et al.~\cite{muennighoff2025s1} & Sequential budget forcing & Reasoning fine-tuning; stop/continue intervention & s1-32B: AIME24 rises from 50\% to 57\% with forcing & Decoding-only BF on Qwen3 is not a full s1 reproduction\\
+Manvi et al.~\cite{manvi2024adaptive} & Adaptive sampling/pruning & Learned generative self-evaluation & Mid-generation predictions reduce sampling requirements & Self-evaluation training and domain matter\\
+Zabounidis et al.~\cite{zabounidis2026reforc} & Reward-versus-length forecasting & Lightweight trained reward forecaster & Reports up to 26\% less compute with maintained accuracy & Forecast calibration and training coverage affect decisions\\
+DeepSeek-AI~\cite{deepseek2025r1} & Learned reasoning behavior & Reinforcement learning and training pipeline & Training can elicit reasoning behaviors & A trained base policy differs from an inference-only controller\\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\subsection{Sequential Reasoning and Length Control}
+Sequential methods allocate computation to one evolving derivation. Their attraction is continuity: the model can use earlier work instead of paying to reconstruct it. Their risk is commitment to an unproductive trajectory. A fixed cap does not decide when additional thought is valuable; it only bounds an attempt.
+
+Budget forcing changes termination behavior. In the s1 work, reasoning can be shortened or extended, including appending ``Wait'' when the model attempts to stop~\cite{muennighoff2025s1}. Our BF implementation applies a related decoding intervention to a pretrained Qwen3 model; it does not reproduce s1's training pipeline. The intervention creates a causal distinction from ordinary truncation: a model given an explicit opportunity to answer may be scored differently from one interrupted while still thinking. Any empirical comparison must document the answer reserve and charge inserted controls.
+
+\subsection{Parallel Sampling and Aggregation}
+Breadth methods allocate computation to alternatives. Their potential benefit is that independent trajectories can avoid a mistake made by one attempt. The baseline here uses answer agreement rather than a learned reward model. This keeps the aggregation mechanism interpretable but leaves the method dependent on generating parseable final answers.
+
+Our fixed-total-cap setting imposes a direct trade-off: with $N=2$, doubling breadth halves each path's maximum length. Two agreeing valid answers support a vote; two different valid answers produce a tie under our rule. One valid answer can be returned even if the other path fails extraction. Thus $N=2$ is a constrained breadth baseline, not a comprehensive evaluation of majority voting at larger sample counts. Agreement also cannot certify correctness when correlated errors dominate.
+
+\subsection{Verification and Search}
+Verification allocates compute to judging candidates or intermediate steps. It can exploit distinctions that answer frequency alone misses. Lightman et al. compare process and outcome supervision~\cite{lightman2023verify}; Snell et al. study verifier-guided search and adaptive response improvement~\cite{snell2024optimal}. A fair deployment comparison must count the evaluation calls used to obtain better decisions. Comparing generator tokens alone while omitting verifier inference would advantage the verification method by construction.
+
+This family also separates two experimental objects: the generator's ability to propose a correct solution and the judge's ability to recognize it. Improving one does not imply the other improves. A selector that reads alternatives needs its own budget, context representation, and error handling. We use this distinction in the Branch extension rather than calling answer voting and branch selection the same operation.
+
+\subsection{Adaptive Stopping and Action Selection}
+Adaptive stopping asks whether to keep computing from the current prefix. A useful signal estimates future improvement rather than treating low confidence as proof that more reasoning will help. Manvi et al. use learned self-evaluation for adaptive generation~\cite{manvi2024adaptive}. Re-FORC predicts expected reward as a function of future thinking length~\cite{zabounidis2026reforc}. Our team's adaptive implementation uses prefix features and a lightweight forecaster, so we call it \emph{Re-FORC-style}; it is not an exact reproduction of the published model or training procedure.
+
+Action selection generalizes stopping by distinguishing continuing the current attempt from branching or restarting. A prefix with low current success may still be worth extending, or it may be better to abandon it. Learning this distinction requires labels conditioned on both the state and the action. A state-quality score alone cannot establish that one particular next operation is the best use of computation.
+
+\subsection{Training and Inference Are Separate Axes}
+The final taxonomy distinction concerns the origin of the reasoning policy. DeepSeek-R1 studies a training pipeline involving reinforcement learning~\cite{deepseek2025r1}; it should not be equated with our proposed lightweight runtime controller. A better-trained base model changes the trajectories available to every inference strategy. Our execution policies use a frozen Qwen3-14B model; a separate controller may be trained without updating that executor. We distinguish base-model training, policy training, and inference-only interventions.
+
+\section{Comparative Analysis of the Literature}
+\subsection{What Is Actually Held Constant?}
+Published results use different notions of ``more compute'': more samples, longer derivations, additional judges, learned adapters, or a different base model. The taxonomy does not provide a common numeric leaderboard. A reported gain over greedy decoding under a larger sampling allowance does not imply a gain when the same total allowance is divided among shorter candidates. Likewise, savings from early stopping depend on what happens after stopping and which diagnostic probes are charged.
+
+Our comparison therefore distinguishes \emph{mechanism transfer} from \emph{result reproduction}. We implement mathematical voting and bounded reasoning interventions using public frameworks, but we do not claim to reproduce an original paper's exact model, training corpus, search budget, or task distribution. Table~\ref{tab:taxonomy} records the assumptions that prevent such a claim. The important scientific comparison is whether our measurements agree with a mechanism under the conditions we actually test.
+
+\subsection{Coverage, Selection, and Completion}
+The literature motivates three possible bottlenecks: candidates may never reach a solution, a selector may fail to identify a good candidate, or the final-answer interface may hide a valid result. These alternatives suggest different remedies. More sampling addresses proposal diversity; a better judge addresses selection; an answer reserve addresses completion. Adding breadth to a completion-limited setting may reduce usable candidates rather than improve them.
+
+This framework also explains why a negative result is informative without contradicting the cited work. If short paths mostly remain in the thinking channel, the experiment tests the viability of that budget split before it meaningfully tests consensus among completed answers. We report coverage and truncation alongside accuracy to make this distinction visible instead of attributing every failure to the voting rule.
+
+\subsection{A Systems View of Fairness}
+Parallel candidates can share a GPU batch, while sequential intervention may repeatedly prefill a longer prefix. Cache reuse can reduce repeated input processing without changing the charged output allowance. PagedAttention and vLLM provide a systems basis for managing KV caches~\cite{kwon2023vllm}; automatic prefix caching can reuse compatible input prefixes~\cite{vllmprefix}. Neither capability removes the cost of generating divergent suffixes.
+
+The comparison must therefore record hardware, backend, candidate concurrency, timing boundaries, and cache policy. We do not combine a laptop latency curve with an H200 latency curve and label the difference a method speedup. Similarly, reward-model or probe costs cannot disappear merely because they are absent from the final selected trace. These accounting choices are part of the method definition rather than incidental engineering details.
+
+
+\section{Experimental Setup and Baseline Implementations}
+\subsection{Dataset, Prompt, and Separation}
+The final SC input package freezes 200 questions from the training split of
+\texttt{EleutherAI/hendrycks\_math}, derived from MATH~\cite{hendrycks2021math,mathsource}.
+The dataset revision is
+\texttt{21a5633873b6a120296cce3e2df9d5550074f4a3}.
+Questions are sampled with selection seed 20261212 after excluding the reference
+development 300, historical 1900-question collection, three pilot questions,
+and matching normalized MATH-500 question texts. Each input has a stable UID;
+the exact ordered question list, prompt IDs, and original gold are packaged.
+These ID/text checks do not prove semantic uniqueness or absence from model
+pretraining. Use of the source training split is distinct from training our
+controller on the evaluation questions; full held-out status still requires
+all owners' training and tuning lists to be disjoint.
+
+The common input asks for a step-by-step solution ending with one line beginning
+``Final answer:'' and inserts the question into the tokenizer's thinking chat
+template. Gold never enters generation or action selection. The team intends
+the same 200 questions for all final methods. However, a common question list
+does not establish identical runtime configurations or stopping policies.
+Table~\ref{tab:evidence} records the evidence and execution boundaries available
+for this manuscript.
+
+\begin{table*}[t]
+\caption{Evidence and execution scope. A common base-model name or question set does not imply a hardware-matched latency comparison. Team-slide measurements are preserved as reported, not independently reverified here.}
+\label{tab:evidence}\centering\small
+\begin{tabularx}{\textwidth}{p{2.7cm}p{2.6cm}Y Y}
+\toprule
+Component & Execution / hardware & Evidence available & Comparison boundary\\
+\midrule
+SC, final train-200 & Online vLLM / one L40S & Full three-budget raw records, manifests, original environment, zero-mismatch CPU replay & Automatic metric reproducibility; not manual semantic validation\\
+BF, final train-200 & One L40S, team reported & Final slide tables and protocol description & Matching raw logs and timing definitions require owner confirmation\\
+Adaptive continuation & Offline replay / H100 source trajectories & Final team-reported replay scores and charged tokens & No measured deployed-policy latency; use its own forced-answer reference\\
+Learned controller & 4B selector, frozen 14B executor & Final slides describe training variants, choices, and shared-v5 scores & State-conditioned evaluation includes common terminal cases; full code/configuration release requires owner confirmation\\
+Single / SC pilot & Transformers / one RTX4060 & Earlier six 1.7B runs on MATH-500 & Different dataset, model, and engine; separate preliminary study\\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\subsection{SC Model and Runtime}
+SC uses Qwen3-14B~\cite{yang2025qwen} in BF16 without quantization on one L40S.
+Model and tokenizer are pinned to
+\texttt{40c069824f4251a91eefaf281ebe4c544efd3e18}.
+The remote environment uses Python 3.11, vLLM 0.11.0, PyTorch 2.8.0,
+Transformers 4.55.2, datasets 4.3.0, and Math-Verify 0.9.0. Sampling uses
+temperature 0.6, top-$p=0.95$, top-$k=20$, with thinking enabled. The seed for
+problem position $i$ is $(42+i)\bmod 2^{32}$. A batch contains two problems;
+each parent request returns $N=2$ samples. Prefix caching is enabled, eager
+execution is used, and the configured context limit is 16384 tokens.
+Full resolved dependencies and actual device information are retained in each
+run's runtime record. These are SC settings; they are not assumed to be the
+verified settings of every teammate's execution.
+
+\subsection{Self-Consistency}
+SC generates two independent sampled solutions from the original question,
+assigning each a cap $\lfloor B/2\rfloor$ for
+$B\in\{1024,2048,4096\}$. All generated thinking, answer, and special tokens
+count; prompt tokens and padding do not. Natural early termination is allowed,
+unused allowance is not reassigned, and there is no separate answer reserve
+or forced-answer intervention. No additional parameter training is required.
+
+The extractor accepts candidates only after the thinking-end delimiter and
+looks for the last designated final-answer label or complete boxed expression.
+It preserves full fractions, coordinates, and symbolic expressions. Math-Verify
+parses cleaned answers and supports mathematical-equivalence grouping~\cite{mathverify}.
+A candidate joins a group only if it agrees in both verification directions
+with every member. The unique largest group wins; a tie or no valid group
+causes abstention. This is a unique-plurality rule, not a requirement to exceed
+half of all requested samples. With $N=2$, one valid answer may win when the
+other is missing; two different valid answers tie. Final gold comparison is a
+separate offline step.
+
+\subsection{Budget Forcing}
+The final team BF configuration extends one reasoning path by inserting
+``Wait'' when the model tries to end thinking, up to three times. Its thinking
+cap is $0.75B$, with the remaining allowance available for the final answer;
+the total budget overrides the intervention count. Thinking, inserted controls,
+and final-answer generation are charged. This is a decoding adaptation inspired
+by s1, not a reproduction of its fine-tuning pipeline~\cite{muennighoff2025s1}.
+The final slides report Qwen3-14B BF16 on L40S and the shared train-200 input.
+The older 0.6B, one-Wait pilot is not substituted for this configuration.
+
+The forced transition to an answer is itself an experimental treatment. SC
+has no equivalent reserve or forced finalization. Consequently, a higher BF
+score can reflect increased answer availability as well as changed reasoning.
+Our results do not isolate the causal contribution of Wait without a matched
+forced-answer, zero-Wait ablation. Matching raw output and environment records
+are needed before claiming a fully controlled cross-method speedup.
+
+\subsection{Adaptive Continuation}
+The team's Re-FORC-style method checks progress at 512-token intervals. Each
+checkpoint probes a one-line answer; a logistic forecaster trained on 300
+separate MATH questions uses 11 signals to estimate $\psi(h\mid s)$, success
+after $h$ additional tokens. Its decision rule compares continuing with stopping:
+\begin{equation}
+ \max_{h>0,\;h\;\mathrm{feasible}}\bigl[\psi(h\mid s)-\lambda h\bigr]
+ >\psi(0\mid s).
+\end{equation}
+The final reported setting uses $\lambda=0$. Thinking, paid probes, and final
+answer all consume the budget. This lightweight forecast adaptation differs
+from the original trained Re-FORC model~\cite{zabounidis2026reforc}.
+
+The final results replay stored H100 trajectories. They are compared with a
+forced-answer-at-$B$ reference from the same reported study. Replay can account
+for the probes requested by a rule, but it does not measure deployed-policy
+latency. Future suffixes and labels must remain unavailable to the online
+decision features; controller or forecaster selection must use development data.
+
+\subsection{Grading and Metrics}
+The shared automatic metric uses \texttt{math500-v5-wrapped-labels}, based on
+Math-Verify. Extraction and parsing failures, missing answers, and abstentions
+count as incorrect among all 200 questions. This end-to-end metric is not
+conditional accuracy among completed outputs. Sample truncation is the fraction
+of trajectories stopped by the length limit; it has a different denominator
+from problem-level abstention or BF answer-stage truncation.
+
+SC request latency runs from batch submission to the observed final engine-step
+output for that problem, including both sampled solutions and enqueue overhead.
+It excludes model loading and grading. It is not batch wall time divided by
+the number of questions. All reported token means include failed problems;
+an output cap is not a measurement of FLOPs, prefill work, or total billed time.
+
+\section{Baseline Results}
+\subsection{Automatic Accuracy and Actual Tokens}
+Table~\ref{tab:baseline} presents the final reported baseline measurements.
+SC scores are verified against local complete artifacts; BF and Adaptive values
+are transcribed from the final team slides with their provenance retained.
+Figure~\ref{fig:tokens} places the measurements against actual charged tokens.
+The figure is a descriptive display of different execution protocols, not a
+controlled cross-hardware ranking.
+
+\begin{table*}[t]
+\caption{Final baseline measurements on the team's 200-question MATH train input. SC is raw-log verified; BF and Adaptive are team reported. Adaptive uses offline replay on H100. Truncation columns describe different events and must not be compared as identical metrics.}
+\label{tab:baseline}\centering\small
+\begin{tabular}{rlrrrrl}
+\toprule
+Cap & Method & Auto accuracy (\%) & Mean tokens & Mean latency (s) & Truncation (\%) & Truncation scope\\
+\midrule
+1024 & SC ($N=2$) & 0.5 & 1023.34 & 22.63 & 99.75 & Per sample\\
+2048 & SC ($N=2$) & 3.0 & 1994.78 & 44.80 & 89.50 & Per sample\\
+4096 & SC ($N=2$) & 33.5 & 3469.81 & 79.79 & 57.50 & Per sample\\
+\midrule
+1024 & BF & 7.5 & 979.01 & 44.34 & 68.0 & Answer stage\\
+2048 & BF & 28.5 & 1822.42 & 90.30 & 37.5 & Answer stage\\
+4096 & BF & 52.5 & 2844.49 & 156.50 & 13.5 & Answer stage\\
+\midrule
+1024 & Adaptive (replay) & 63.0 & 755 & --- & --- & Not reported\\
+2048 & Adaptive (replay) & 75.0 & 1449 & --- & --- & Not reported\\
+4096 & Adaptive (replay) & 83.5 & 2331 & --- & --- & Not reported\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+For the fixed 200-question set, 95\% Wilson intervals for SC automatic accuracy
+are [0.09, 2.78]\%, [1.38, 6.39]\%, and [27.32, 40.30]\% at the three caps.
+They summarize problem-level sampling uncertainty conditional on the saved
+outputs, not multiple-generation-seed variation or grader correctness.
+
+SC improves from 1/200 correct at cap 1024 to 67/200 at cap 4096. The per-path
+limits are only 512 and 2048 respectively. Sample length-limit rates of
+99.75\%, 89.5\%, and 57.5\% show that the two-sample configuration is strongly
+completion constrained. However, length is not the only issue. At total caps
+2048 and 4096, respectively, 40 and 163 of the 400 sampled outputs yield
+extracted answer strings; parsing and voting further restrict valid predictions.
+We do not classify every filtered sample as mathematically wrong.
+
+These three runs vary $B$ while keeping $N=2$. They do not identify an optimal
+sample count or compare SC with a matched 14B Single baseline. BF obtains higher
+reported automatic accuracy at all three caps, but its one-path depth and
+forced-answer policy differ together. The gap is therefore not an isolated
+effect of voting, breadth, or Wait. Likewise, the higher Adaptive replay scores
+are not evidence of a measured online serving advantage over the other methods.
+
+\begin{figure}[t]
+\centering\includegraphics[width=\columnwidth]{figures/accuracy_vs_tokens.pdf}
+\caption{Automatic accuracy versus mean charged tokens. Labels are total caps. SC uses full raw records; BF and Adaptive use reported measurements. Adaptive is replay-based on different hardware. Lines connect measured settings, not fitted scaling laws.}
+\label{fig:tokens}
+\end{figure}
+
+\subsection{Post-Hoc SC Selection and Parsing Diagnostics}
+We analyze the same stored samples without new generation or changes to gold
+(Tables~\ref{tab:sc-funnel} and~\ref{tab:sc-ablation}). Under the original rule,
+199, 194, and 133 problems have no parseable candidate at the three budgets;
+none abstain because of a tied mathematical vote. These counts show that the
+original losses cannot be attributed primarily to disagreement between valid
+answers. Thinking-end, extraction, and parseability are distinct filters: reaching
+the thinking delimiter does not guarantee a completed, extractable final answer.
+
+\input{data/sc_funnel.tex}
+
+For selection sensitivity, exact-string voting uses the same originally
+parseable candidates and tie rule as mathematical voting. It obtains 1, 5,
+and 66 correct, compared with 1, 6, and 67 for mathematical grouping. The
+gold-assisted any-sample oracle equals the original mathematical-vote score
+on these saved samples. This does not establish that consensus is generally
+optimal; it reflects this restricted surviving candidate set. The first stored
+sample obtains 0, 5, and 52 correct but has only B/2 allowance. It is not a
+matched full-budget Single experiment.
+
+Some extracted label answers retain a trailing Qwen end marker. For example,
+\texttt{135<|im\_end|>} can fail mathematical parsing although the isolated
+answer \texttt{135} is valid. A narrowly defined sensitivity analysis removes
+only trailing \texttt{<|im\_end|>} and \texttt{<|endoftext|>} spellings from
+isolated answer strings. It preserves interior text, thinking restrictions,
+gold, grouping, and generation costs. Correct counts become 1, 23, and 91
+(0.5\%, 11.5\%, and 45.5\%), with 0, 17, and 24 gains and no losses relative
+to the original score. This identifies a concrete parser-interface contribution
+to the reported SC failure rate; it is not a reasoning improvement.
+
+\input{data/sc_ablation.tex}
+
+The cleanup-gain intervals use paired problem bootstrap with 2000 repetitions
+and seed 42. They reflect only problem resampling, not generation-seed variation,
+manual semantic verification, or post-hoc diagnostic selection. These revised
+scores are kept separate from the shared-v5 comparison: all methods require
+uniform saved-output rescoring before a corrected cross-method table is valid.
+No new full-budget Single numbers or higher-N sweep are claimed.
+
+\subsection{Latency and Execution Layout}
+SC request latency rises from 22.63 to 79.79 seconds across budgets; reported BF
+latency rises from 44.34 to 156.50 seconds. Figure~\ref{fig:latency} shows these
+recorded values without computing speedup ratios. SC batches alternative paths,
+whereas BF sequentially modifies and extends a path. Matching GPU names alone
+does not establish equal batching, repeated prefill, synchronization, or timing
+boundaries. The BF owner must confirm those details before a systems-level
+causal comparison. No Adaptive replay latency is imputed.
+
+\begin{figure}[t]
+\centering\includegraphics[width=\columnwidth]{figures/accuracy_vs_latency.pdf}
+\caption{Automatic accuracy versus recorded latency for SC and reported BF. Runtime/timing equivalence is not established. Adaptive and controller curves are omitted because comparable latency measurements are unavailable.}
+\label{fig:latency}
+\end{figure}
+
+\subsection{Adaptive Savings Against Its Own Reference}
+The Adaptive study provides a more specific within-protocol comparison
+(Table~\ref{tab:adaptive}). At caps 1024, 2048, and 4096, its forced-answer
+reference reaches 68.5\%, 79.5\%, and 85.0\%, using 938, 1682, and 2580 mean
+charged tokens. Adaptive obtains 63.0\%, 75.0\%, and 83.5\%, using 755, 1449,
+and 2331 tokens. Thus it gives up 5.5, 4.5, and 1.5 percentage points while
+saving approximately 19.5\%, 13.9\%, and 9.7\% of the reported tokens.
+
+At the two lower budgets, the forecaster selected early stop on only 1 and 2
+of 200 questions. The slides attribute most savings there to allowance reserved
+for probes. This observation limits a claim that learned prediction alone
+caused the efficiency improvement. A reservation-matched fixed rule would be
+a useful ablation. The reference consumes more tokens, but its mean consumption
+is still below the nominal cap; it is not labeled a budget violation.
+
+\begin{table}[t]
+\caption{Adaptive replay versus its forced-answer reference. Percentages are automatic accuracy; tokens are rounded reported means.}
+\label{tab:adaptive}\centering\small
+\begin{tabular}{rrrrr}
+\toprule
+Cap & Forced (\%) & Tokens & Adaptive (\%) & Tokens\\
+\midrule
+1024 & 68.5 & 938 & 63.0 & 755\\
+2048 & 79.5 & 1682 & 75.0 & 1449\\
+4096 & 85.0 & 2580 & 83.5 & 2331\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Separate Small-Model Preliminary Study}
+Earlier Qwen3-1.7B BF16/RTX4060 runs used MATH-500 test indices 10--209 and
+Hugging Face Transformers. At caps 1024, 2048, and 4096, Single obtained
+15.0\%, 47.5\%, and 66.5\%, while SC obtained 3.0\%, 23.0\%, and 48.0\%.
+This supports a descriptive breadth--depth comparison in that separate setting.
+It is not the final train-200 experiment: model size, questions, backend,
+and software differ. We do not pool those results with the 14B curves or use
+them to infer a missing 14B Single result. One seed and a previously explored
+test slice also limit generalization.
+
+\section{State-Based Actions and Learned Control}
+\subsection{State, Cost, and a Shared Completion Policy}
+A state is a snapshot $s=(P,H,C,B)$ containing exact original prompt tokens $P$,
+visible reasoning-prefix tokens $H$, historical charged cost $C$, and total
+allowance $B$. IDs, model/tokenizer identity, and generation provenance accompany
+it. Remaining allowance is $B-C$. Multiple states from one question are not
+independent problems and must stay in the same split. Future generated suffixes
+and gold labels are excluded from online features.
+
+Actions change the reasoning context before a fixed shared completion policy
+$\pi_f$ uses the actual remaining allowance. Continue extends the current path;
+informed Restart conditions a fresh attempt on a warning about the previous
+attempt; Branch samples alternatives and selects one; Stop enters immediate
+answering. A terminal outcome contains final answer, status, finish reason,
+and all charged costs. A useful counterfactual target is
+\begin{equation}
+ Q^{\pi_f}(s,a)=\mathbb E[z\mid s,a,\pi_f].
+\end{equation}
+The first $K=2$ counterfactual experiment means two rollout repetitions per
+feasible state--action pair. It is distinct from SC's sample count and the
+number of Branch candidates.
+
+The shared historical package contains 1900 distinct MATH train problems and
+4202 fixed-cut states, eligible at 512, 1024, or 2048 tokens. It is a trajectory
+and state resource, not proof that every state has complete all-action return
+labels. It is also distinct from the smaller labeled subset used in the final
+controller experiments. Backend differences across collection batches remain
+part of the provenance.
+
+\subsection{Branch Adapter and Accounting}
+Our revised Branch naturally generates $N_b$ continuations from the same exact
+prefix, invokes the same frozen base model with a small selector budget, and
+passes the selected problem-plus-prefix context to the shared completion
+callback. The selector conversation does not contaminate the solving context.
+Neither branches nor selector are forced to exhaust their caps. Invalid selection
+falls back to the original prefix while preserving all incurred cost.
+
+The complete accounting satisfies
+\begin{align}
+ C+\sum_{i=1}^{N_b}G_i+G_{\mathrm{sel}}+I_{\mathrm{sel}}
+ +G_f+I_f\le B,
+\end{align}
+where $G$ and $I$ denote generated and inserted tokens. Discarded branch outputs
+remain charged. The callback receives the same loaded backend and all actual
+remaining capacity, including that required for its controls. Public output
+contains the final answer and brief stage records, not full reasoning text.
+CPU tests validate adapter behavior and cost boundaries. They do not establish
+end-to-end real-model accuracy for this exact delivered callback integration;
+the historical vote-only Branch smoke is a separate protocol.
+
+\subsection{Controller Data and Executor}
+The final team presentation describes a Qwen3-4B controller with a frozen
+Qwen3-14B executor. Its supervised return bank uses 300 MATH problems and
+322 states per method: 16 anchor problems have $K=32$ returns, and 284 ordinary
+problems have empirical $K=2$--6 returns. The reported evaluation contains
+200 questions at total cap 4096, with 102 decisions at 2048 spent tokens and
+98 shared terminal outcomes. Four actions are evaluated with $K=1$.
+
+This is not evidence of arbitrary repeated online decisions throughout every
+solution. The 98 terminal outcomes contribute to every reported full-problem
+score but are not new controller routing choices. Training trajectories,
+anchors, and development selection must remain disjoint from the 200 questions.
+The controller's reported training settings below come from the team slides;
+the exact reward timing, executor revision, common-policy prompt, and selected
+checkpoint files should be confirmed against Chen's final release.
+
+\subsection{Three Training Variants}
+\textbf{Expected-return learning.} The first variant trains 4B LoRA parameters
+and an MLP readout while freezing the executor. It samples each of the four
+actions once per state, with one state per update, and maximizes
+\begin{equation}
+ \sum_a p_\theta(a\mid s)\widehat R(s,a)
+ -0.02D_{\mathrm{KL}}(p_\theta\Vert p_0).
+\end{equation}
+The reported reward is correctness times
+$1+0.1\,R_{\mathrm{remain}}/4096$, where the exact remaining-budget evaluation
+point requires the implementation contract. At step 800, all 102 test decisions
+choose Branch. Separate batch-8/$K=2$ probes at steps 50 and 100 choose Continue
+on all 32 probed states. These routing collapses are diagnostics, not evidence
+that either action is optimal everywhere.
+
+\textbf{Semantic supervision.} The second variant trains 4B LoRA through the
+frozen native language-model action readout. Action cross-entropy fits hard or
+soft labels from the four-action return bank. A local arithmetic-claim loss
+has weight 0.5, using 31 training pairs from 20 problems and 200 prewarm updates.
+Training uses eight-problem batches, four anchor and four ordinary, and 400
+action updates per branch; the reported development choice is step 150.
+It selects Continue on 93 of the 102 test decision states.
+
+\textbf{Preference learning.} The third variant freezes the 4B encoder and
+trains a linear four-action head. It ranks reliable preferences and fits
+empirical soft targets on other states. With eight problems per update,
+pooled and last-token feature variants run for 200 and 275 updates; the selected
+last-token checkpoint is step 175. Test choices are Continue 43, Restart 6,
+Branch 49, and Stop 4. Action diversity alone does not imply greater accuracy.
+
+\subsection{Controller Results and Historical Restart Evidence}
+Table~\ref{tab:controller} preserves the final shared-v5 automatic scores.
+Semantic supervision matches Always Continue at 156/200, while preference and
+expected-return learning obtain 150 and 152. No learned variant exceeds the
+reference on this metric. We do not claim statistical equivalence from equal
+aggregate scores: paired outcomes and independent seeds are needed. We also
+do not claim a controller latency or token-efficiency improvement without its
+complete online cost records, including 4B inference.
+
+\begin{table}[t]
+\caption{Controller evaluation reported in the final slides: shared original-gold v5 automatic scoring, 200 questions, total cap 4096. The 98 shared terminal outcomes are included.}
+\label{tab:controller}\centering\small
+\begin{tabular}{lrr}
+\toprule
+Policy & Correct / 200 & Auto accuracy (\%)\\
+\midrule
+Semantic supervision & 156 & 78.0\\
+Preference learning & 150 & 75.0\\
+Expected-return learning & 152 & 76.0\\
+Always Continue & 156 & 78.0\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Earlier informed-Restart measurements use 657 states, at least four action seeds,
+and 23196 outcomes at cap 4096. They report 76.0\%, 72.5\%, and 70.5\% at cuts
+512, 1024, and 2048, compared with Continue at 69.3\%, 67.5\%, and 62.1\%.
+Those action-specific finalization rules precede the common-policy contract.
+They motivate informed Restart but cannot establish its gains under the revised
+controller protocol. They remain historical evidence rather than an ablation
+of the final shared completion.
+
+\section{Discussion, Limitations, and Reproducibility}
+\subsection{What the Comparison Establishes}
+The measurements distinguish depth, breadth, forced completion, and adaptive
+reservation. The low-budget SC results are particularly completion limited;
+BF changes both path length and answer availability. Adaptive shows a measurable
+accuracy--token trade-off against its own replay reference, but few predicted
+early stops at the lower caps weaken attribution to the forecaster alone.
+The learned controller does not exceed fixed Continue under shared automatic
+scoring, despite substantial differences in training objectives and action mix.
+
+These observations are consistent with the literature's emphasis on allocation
+and selection difficulty, but do not reproduce its numeric gains. In particular,
+SC's published improvements do not guarantee that splitting every fixed budget
+into two short paths is beneficial~\cite{wang2023sc}. Likewise, our decoding-only
+BF and lightweight forecast adaptation should not be identified with the full
+training pipelines of s1 or Re-FORC~\cite{muennighoff2025s1,zabounidis2026reforc}.
+
+\subsection{Automatic Scores Versus Semantic Correctness}
+The final metric uses original gold and shared v5 extraction; known multiline,
+prose-answer, and reference-format issues can affect outcomes. For SC, extraction
+also changes which candidates can vote. The complete SC archive contains 600
+problem--budget records and 1200 sample outputs. CPU replay reproduces stored
+decoded texts, extracted answers, votes, correctness, and token costs with zero
+row mismatches. Core grading dependencies match the original stack; the replay's
+different tokenizer-library versions are disclosed, and exact text equality
+was checked on every sample.
+
+This verifies the saved automatic metric, not human semantic correctness or
+an independent grader. The previous slide statement that SC raw responses were
+unavailable is superseded by the released archive. It does not make unresolved
+manual audit cases incorrect, and does not turn an unknown count into zero.
+The team slides list separate audit unknowns for controller variants; we do not
+merge those labels into the automatic result table. The terminal-marker sensitivity analysis above quantifies one such failure without changing the original metric. A corrected evaluator must
+rescore preserved outputs for every method and disclose changed judgments.
+
+\subsection{Statistical and Protocol Threats}
+The final study uses one SC seed policy and 200 questions, not multiple independent
+benchmark replications. The learned policies share terminal outcomes and operate
+on only 102 decision states in the reported evaluation. A problem, not a sample
+or checkpoint, is the unit for paired comparisons and resampling. We do not
+infer significance from three budget points or rank policies by action diversity.
+Published and historical scores use other datasets and should not be pooled.
+
+Forced finalization is a substantive protocol difference. A prediction extracted
+from an interrupted thought and one produced after an explicit answer prompt
+are different experimental objects. Future ablations should match completion
+reserves, answer prompts, and probe allowances before isolating learned routing
+or Wait. Evaluation questions should not determine sample counts, forecaster
+thresholds, or controller checkpoints.
+
+\subsection{Systems Costs and Prefix Caching}
+Output tokens alone omit input processing, KV-cache reuse, and controller calls.
+vLLM's memory management supports efficient batching~\cite{kwon2023vllm}, and
+automatic prefix caching can reuse identical prefixes~\cite{vllmprefix}. It is
+especially relevant to counterfactual Continue and Branch rollouts from a common
+state. A fresh Restart may share less context. Caching reduces repeated prefill
+work; it does not make divergent generated suffixes free or remove historical
+charged cost.
+
+No caching speedup is measured here. Fair timing would fix warm/cold conditions,
+hardware, batch layout, cache policy, and measurement boundaries. Our Adaptive
+replay has no online latency and the BF timing definition remains owner reported.
+We do not derive TTFT, TPOT, MFU, energy, serving throughput, or four-way speedup
+from aggregate token counts. The 4B controller's own inference must also be
+charged in an end-to-end deployment evaluation even when its output is a short
+action label.
+
+\subsection{Compute Ledger and Artifact Release}
+The three final SC runs sum to approximately 4.35 recorded single-L40S engine
+hours. This excludes model loading, grading, and failed calls that never returned,
+so it is not the total allocated or billed GPU time. The earlier six 1.7B runs
+sum to approximately 39.38 synchronized RTX4060 generation hours, a separate
+study. Historical collection also used four A100-SXM4-40GB GPUs in parallel and
+other platforms. Complete BF, Adaptive, controller-training, and collection
+allocation hours are not reconstructed from token caps; their ledger remains
+an owner-confirmation requirement.
+
+The SC release at commit \texttt{4b4bcae} includes the frozen question/prompt
+package, pinned inference image, generation runner, mathematical voter/grader,
+Branch adapter, three-budget raw outputs, manifests, checksums, and CPU replay
+instructions~\cite{screpo}. Its CPU suite passes 69 tests. Raw-log checksums
+preserve original evidence rather than rewriting old scores. Portable launcher
+path changes alter run IDs, so historical manifests and code snapshots are
+needed to resume historical jobs. CACTest is the umbrella repository; a parent
+submodule reference must explicitly pin each intended release~\cite{cactest}.
+
+Reproducibility is asymmetric at this manuscript stage: SC artifacts are available
+for direct review, while other final measurements here rely on team materials
+until equivalent raw archives and exact settings are confirmed. That limitation
+prevents calling the aggregate table a fully audited controlled comparison.
+Training/selection splits, package locks, final common-policy prompts, and full
+compute ledgers should accompany the final team release.
+
+\subsection{Next Experiments Suggested by the Evidence}
+A reservation-matched forced-answer control would separate completion policy
+from depth allocation. A predeclared $N$ sweep at both fixed total and fixed
+per-candidate budget would distinguish breadth gains from path truncation.
+For the controller, paired per-state returns can reveal where an action helps,
+while a simple fixed Continue baseline guards against unnecessary routing.
+Repeated seeds and problem-level confidence intervals would test stability.
+These are follow-up analyses, not measurements added to the present tables.
+
+\section{Team Contributions}
+Muyun Yang implemented SC generation, mathematical-equivalence voting and
+evaluation support, ran the local preliminary and final 14B SC studies, packaged
+raw results and CPU replay, developed the Branch adapter, and contributed shared
+trajectory collection. Yuetong Lin developed BF and Continue components and
+shared-state generation infrastructure and contributed data collection. Bowen
+Wang developed Adaptive/Restart components, forecaster/replay experiments, and
+evaluator fixes, and contributed shared trajectories. Chen Shi developed the
+controller experiments and action/common-policy integration described in the
+team presentation. Each owner is responsible for confirming their final
+implementation details, measurements, and contribution wording.
+
+\section{Statement of AI Tool Use}
+AI tools assisted with coding, debugging, artifact organization, literature lookup,
+and manuscript/presentation drafting. Reported numbers come from saved experiment
+artifacts or explicitly identified team materials, not synthetic measurements.
+AI assistance does not replace author review of citations, code, evaluator errors,
+data separation, or reported claims. All authors should verify the final text
+and ensure this disclosure matches the course policy and their actual tool use.
+
+\section{Conclusion}
+Test-time reasoning methods allocate computation to different objects: alternative
+solutions, a longer path, probes, or action decisions. Our final 14B SC runs show
+strong budget sensitivity and substantial completion and extraction bottlenecks.
+BF reports higher automatic scores under a different answer policy; Adaptive
+replay exhibits an accuracy--token trade-off against its own reference. Three
+learned controller variants do not exceed Always Continue under the reported
+shared automatic metric. These results support careful allocation and protocol
+analysis rather than a universal method ranking. Complete raw evidence, uniform
+scoring, declared stopping rules, and matched runtime boundaries are necessary
+before converting these measurements into stronger accuracy or systems claims.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+\end{document}

@@ -1,0 +1,18 @@
+{
+  "compiled": true,
+  "compiler": "Tectonic 0.17.0",
+  "class": "IEEEtran conference; default margins and 10pt font",
+  "pdf_pages": 10,
+  "references_begin_page": 10,
+  "body_pages_including_partial_last": 10,
+  "undefined_citations": false,
+  "overfull_boxes": false,
+  "font_note": "Tectonic startup TU/ptm warnings occur before fontenc; embedded body font is Times-compatible Nimbus Roman (verified with pdffonts).",
+  "gpu_generation": false,
+  "author_review_required": true,
+  "sc_diagnostics": "CPU post-hoc, no original metric changed",
+  "new_diagnostic_tests_passed": 4,
+  "paper_first_page_repo_url": true,
+  "quantitative_literature_claims": true,
+  "sc_accuracy_wilson_intervals": true
+}

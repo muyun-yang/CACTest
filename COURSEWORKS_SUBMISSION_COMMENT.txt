@@ -1,0 +1,16 @@
+Team T10 — Muyun Yang, Yuetong Lin, Bowen Wang, Chen Shi
+
+Project: Test-Time Compute for Mathematical Reasoning: A Survey and Empirical Study
+
+Public repository: https://github.com/muyun-yang/CACTest
+
+Attachments (must match the repository deliverables/ byte for byte):
+- T10_SLLM_Final_Paper.pdf
+- T10_SLLM_Final_Presentation.pdf
+
+Experiment records and reproducibility instructions are linked from the README.
+No external experiment-tracking dashboard is used for this package.
+
+Before submitting: complete READY_STATUS.md, especially public child-repository
+access, final owner artifacts and license confirmations. Do not paste this
+pre-submission reminder into the final comment.

@@ -1,0 +1,7 @@
+component,model,gpu_type,gpu_count,measured_gpu_hours,boundary,full_allocated_gpu_hours,status
+Final SC three budgets,Qwen3-14B BF16,L40S,1,4.350757652428331,successful engine batch wall time only,,verified partial ledger
+Preliminary Single and SC six runs,Qwen3-1.7B BF16,RTX4060,1,39.38,synchronized generation only; separate study,,historical partial ledger
+Shared trajectory collection,Qwen3-14B BF16,A100-SXM4-40GB,4,,multiple systems and batches,,owner ledger required
+Final BF,Qwen3-14B BF16,L40S,1,,final reported run,,owner ledger required
+Final Adaptive source collection,Qwen3-14B BF16,H100,1,,SGLang collection plus offline replay,,owner ledger required
+Controller training/evaluation,4B controller + 14B executor,,,,environment and full ledger not supplied,,owner ledger required

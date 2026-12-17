@@ -1,77 +1,427 @@
-# CACTest
+# SLLM Final Project: Test-Time Compute for Mathematical Reasoning
 
-小组实验总仓库。各成员在独立方法仓库日常维护，这里通过 Git submodule 引用选定提交，GitHub 显示为“方法目录 @ 提交号”。
+> **Course:** COMS E6998 008, Scaling LLMs: Systems, Optimization, and Emerging Paradigms, Columbia University<br>
+> **Semester:** Fall 2026<br>
+> **Instructor:** Dr. Kaoutar El Maghraoui<br>
+> **Team:** Group 10<br>
+> **Theme:** Test-time compute allocation for mathematical reasoning
 
-| 子模块 | 独立仓库 | 方法负责人 |
+This README follows the suggested course template, adapted to a repository of
+independently maintained method submodules. The original project was titled
+*Learning the Value of Computation: Counterfactual Action-Value Control for
+Test-Time Reasoning*. The current paper is *Test-Time Compute for Mathematical
+Reasoning: A Survey and Empirical Study*.
+
+**Official submission:** Friday, December 18, 2026, 11:59 pm ET. One member
+submits for T10 at CourseWorks → Assignments → Final Project Submissions.
+Upload the exact two PDF files in `deliverables/` and put the public repository
+URL in the submission comment. Presentation PDF is explicitly accepted.
+
+**Readiness:** the deliverable PDFs and reproducible SC artifacts are assembled.
+The package does not conceal outstanding requirements: BF/Adaptive are not
+anonymously readable, Chen's final code is not supplied, and the complete
+multi-method compute/environment ledger is not supplied. See
+[READY_STATUS.md](READY_STATUS.md). A public parent alone does not fix private
+submodules or mismatched experimental protocols.
+
+## Team and contributions
+
+| Member | GitHub | Primary responsibility |
 |---|---|---|
-| self_consistency | https://github.com/muyun-yang/self-consistency | Muyun |
-| budget_forcing | https://github.com/ml7523/budget-forcing | Yuetong |
-| adaptive_restart | https://github.com/bowenwan6/adaptive-restart | Bowen |
-| shared_state_builder | https://github.com/ml7523/shared-state-builder | Yuetong（共用数据生成） |
+| Muyun Yang | [muyun-yang](https://github.com/muyun-yang) | SC baseline, Branch action, evaluation and shared data |
+| Yuetong Lin | [ml7523](https://github.com/ml7523) | BF baseline, Continue action, shared-state generator |
+| Bowen Wang | [bowenwan6](https://github.com/bowenwan6) | Adaptive continuation, Restart action, forecaster/replay |
+| Chen Shi | Controller release to be confirmed | Controller training and shared-policy integration |
 
-`shared_state_builder` 负责生成所有方法共用的截断推理状态，不执行 BF、Continue 或 Branch 动作。其他成员可按相同方式接入自己的方法仓库。
+Contribution statements are drafts for each author to confirm and synchronize
+with the paper:
 
-## 克隆
+- **Muyun Yang:** Implemented SC generation, mathematical-equivalence voting,
+  evaluation support, and the Branch adapter. Ran the preliminary local and
+  final 14B SC experiments, packaged raw results and CPU diagnostics, and
+  contributed shared trajectory collection.
+- **Yuetong Lin:** Developed BF and Continue components and the shared-state
+  generation infrastructure. Contributed data collection and baseline
+  measurements; final run settings and raw logs require her confirmation.
+- **Bowen Wang:** Developed Adaptive/Restart components, forecaster/replay
+  experiments, and evaluator fixes. Contributed shared trajectories and the
+  adaptive baseline analyses.
+- **Chen Shi:** Developed the controller experiments and action/common-policy
+  integration described in the team presentation. Final code, training details,
+  artifact links, and contribution wording require his confirmation.
+
+## Links and deliverables
+
+| Item | Location | Status |
+|---|---|---|
+| Umbrella repository | [CACTest](https://github.com/muyun-yang/CACTest) | Git submodules; exact pins recorded in repository and source manifests |
+| SC code and artifacts | [self-consistency at 3162f7f](https://github.com/muyun-yang/self-consistency/tree/3162f7f) | Published, including complete raw runs and diagnostics |
+| BF implementation | [budget-forcing at 947491c](https://github.com/ml7523/budget-forcing/tree/947491c) | Parent-pinned snapshot; final 14B release needs owner confirmation |
+| Adaptive / Restart | [adaptive-restart at c1ab3e3](https://github.com/bowenwan6/adaptive-restart/tree/c1ab3e3) | Includes shared train-200 replay documentation |
+| Shared-state generator | [shared-state-builder at e099be5](https://github.com/ml7523/shared-state-builder/tree/e099be5) | Data preparation; separate from actions and baseline inference |
+| Paper PDF | [T10_SLLM_Final_Paper.pdf](deliverables/T10_SLLM_Final_Paper.pdf) | Compiled IEEEtran, 10 pages total; final author fact-check needed |
+| Paper LaTeX source | [sources/paper/](sources/paper/) | Includes references, figures, data and build notes |
+| Current presentation | [T10_SLLM_Final_Presentation.pdf](deliverables/T10_SLLM_Final_Presentation.pdf) | 17-slide final-format PDF; repo URL on first and last slides |
+| Editable presentation source | [Beamer source and speaker guide](sources/presentation/) | PDF is an accepted official format; no PPTX conversion is required |
+| Submission checks | [READY_STATUS.md](READY_STATUS.md) | Separates verified artifacts from missing confirmations |
+
+Private subrepositories require their own access permissions. Access to CACTest
+alone does not grant access to a private submodule.
+
+## 1. Theme and research questions
+
+We study how a frozen reasoning model should spend a limited inference-time
+budget: on multiple solutions, longer reasoning, or adaptive action choices.
+The project compares three baseline strategies and a learned controller. The
+questions are:
+
+1. How do depth, breadth, verification and adaptive control differ in signals,
+   training requirements and resource costs?
+2. What automatic accuracy, actual generated-token use and recorded latency
+   are observed at explicit budgets, and which comparisons are justified?
+3. Does learned action selection improve on a fixed Continue reference?
+
+**Changes since the proposal:** the final baseline input uses 200 fixed MATH
+training-source questions, rather than the original broad multi-benchmark plan.
+The earlier 1.7B/RTX4060 MATH-500 experiments remain a separate preliminary study.
+The final 14B methods share the intended question package, but hardware,
+online/replay execution and completion policy are not all matched. We do not
+claim a fully controlled four-way latency comparison.
+
+## 2. Map of the field
+
+| Category | Allocation question | Core references |
+|---|---|---|
+| Sequential reasoning / scaling | How much to extend one reasoning path? | [Wei et al., CoT](https://arxiv.org/abs/2201.11903); [Muennighoff et al., s1](https://arxiv.org/abs/2501.19393) |
+| Parallel sampling | How to generate and aggregate alternatives? | [Wang et al., SC](https://arxiv.org/abs/2203.11171); [Brown et al., Large Language Monkeys](https://arxiv.org/abs/2407.21787) |
+| Verification and search | Which candidates or steps should receive more compute? | [Lightman et al.](https://arxiv.org/abs/2305.20050); [Snell et al.](https://arxiv.org/abs/2408.03314) |
+| Adaptive control | When to stop or change the operation? | [Manvi et al.](https://arxiv.org/abs/2410.02725); [Zabounidis et al., Re-FORC](https://proceedings.mlr.press/v306/zabounidis26a.html) |
+| Reasoning-policy training | How is the underlying reasoning behavior learned? | [DeepSeek-R1](https://arxiv.org/abs/2501.12948) |
+
+These categories overlap. Our BF and forecaster are adaptations, not full
+reproductions of s1 or Re-FORC training pipelines. Math-Verify is an offline
+mathematical scorer; it is not a learned online verifier for search.
+
+## 3. Methods and setup
+
+| Method / reference | Category | Role | Implementation / evidence |
+|---|---|---|---|
+| SC, N=2 | Parallel sampling | Sample two solutions and vote over mathematically equivalent answers | SC submodule; raw records at three budgets |
+| BF | Sequential scaling | Extend one path with Wait and an answer reserve | BF submodule; final slide values distinguished from older pilot logs |
+| Adaptive continuation | Adaptive stopping | Forecast whether more thinking is useful | Adaptive submodule; reported SGLang/PAT trajectory replay |
+| Learned controller | Adaptive action choice | Select Continue, informed Restart, Branch or Stop | Three training variants in the presentation; final code release to be supplied |
+| Always Continue | Fixed-action reference | Reference for learned routing | Same reported controller evaluation, B=4096 |
+| Full-budget Single | One sampled solution | Needed for a matched SC breadth/depth control | Final SC N=1 follow-up prepared, not yet measured in this release |
+
+### Shared task and budget contract
+
+- **Executor:** Qwen3-14B BF16, thinking mode. SC pins model/tokenizer revision
+  `40c069824f4251a91eefaf281ebe4c544efd3e18`; other owners must confirm their
+  exact runtime pins rather than relying on the same model name.
+- **Input:** [shared_baseline_train200_v1](https://github.com/muyun-yang/self-consistency/tree/3162f7f/counterfactual_pilot_bundle/shared_baseline_train200_v1),
+  200 questions from the **train** split of
+  [EleutherAI/hendrycks_math](https://huggingface.co/datasets/EleutherAI/hendrycks_math),
+  revision `21a5633873b6a120296cce3e2df9d5550074f4a3`. This is not MATH-500 test.
+  The dataset repository lists an MIT license; no project-wide code license is
+  inferred from that data license.
+- **Separation:** fixed UID order and documented normalized-text exclusions
+  against the reference dev-300, historical 1900, three pilot questions and
+  MATH-500 texts. These are not semantic/pretraining contamination guarantees;
+  complete training/tuning disjointness requires all owners' confirmation.
+- **Prompt:** solve step by step and finish with `Final answer:`; exact template
+  and prompt IDs are packaged. Gold is used only in offline scoring.
+- **Budgets:** B=1024/2048/4096. SC divides B equally over N=2. Generated
+  reasoning, answer and special tokens count; prompt/padding do not. Controls,
+  probes, selector output and discarded action outputs must be charged where
+  those operations occur.
+- **Scorer:** `math500-v5-wrapped-labels`, Math-Verify 0.9.0. Missing/unparseable
+  answers and vote abstentions count as incorrect. Automatic scores are not
+  manually corrected accuracy.
+
+### Execution environments
+
+| Component | Hardware / execution | Known settings and limits |
+|---|---|---|
+| Final SC | One L40S, online vLLM | Python 3.11; vLLM 0.11.0; torch 2.8.0; Transformers 4.55.2; batch=2 problems; N=2; max context=16384; prefix caching; eager mode |
+| Final BF | One L40S, team reported | One path; thinking cap=75% of B; at most 3 Waits; confirm final package versions, batch and timing boundary |
+| Adaptive | One RADIX H100 source run, SGLang 0.5.21; offline replay | Forecaster trained on separate 300 problems; checkpoint every 512 tokens; λ=0 team setting; no online-policy latency |
+| Controller | Qwen3-4B selector, frozen 14B executor | Hardware/versions and inference cost need final owner ledger; evaluation includes 102 decision states and 98 common terminals |
+| Preliminary Single/SC | One local RTX4060, Transformers | Qwen3-1.7B and MATH-500 indices 10–209; separate experiment |
+
+SC uses temperature 0.6, top-p 0.95, top-k 20, and seed
+`(42 + problem_position) % 2**32`. These are not silently assumed to be
+independently verified settings for every other method. Changing N changes
+sampling/execution layout and does not guarantee identical first trajectories.
+
+**Compute:** final SC records approximately 4.35 single-L40S engine hours over
+the three completed runs. Earlier local 1.7B experiments record approximately
+39.38 RTX4060 generation hours. Both exclude loading/other overhead and are
+not a complete billed or allocated GPU-hour ledger. BF, Adaptive, controller
+training and shared collection GPU-hours still require owner confirmation.
+
+## 4. Results
+
+### Final SC: shared-v5 automatic metric
+
+| Total B | N | Correct / 200 | Auto accuracy | Mean actual tokens | Mean request latency | Per-sample length-limit rate |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1024 | 2 | 1 | 0.5% | 1023.34 | 22.63 s | 99.75% |
+| 2048 | 2 | 6 | 3.0% | 1994.78 | 44.80 s | 89.50% |
+| 4096 | 2 | 67 | 33.5% | 3469.81 | 79.79 s | 57.50% |
+
+Source: [complete runs, manifests and metrics](https://github.com/muyun-yang/self-consistency/tree/3162f7f/results/team_train200_sc).
+There are 200 distinct questions, 600 problem-budget records and 1200 sampled
+outputs, not 600 independent evaluation questions.
+
+**How measured:** SC request latency runs from batch submission to each
+problem's final observed engine-step output, including both samples and enqueue
+overhead; model loading and grading are excluded. It is not batch time divided
+by batch size. The results use one generation seed policy; no multi-seed
+confidence interval or statistically significant cross-method speedup is claimed.
+
+**Quality check:** CPU replay of all 600 rows reproduces the saved raw text,
+extracted answers, vote, score and token accounting with zero row mismatches.
+This establishes automatic-metric reproducibility, not human semantic accuracy.
+The published SC code suite passes 73 CPU tests.
+
+### Other final measurements: retain their evidence boundaries
+
+At B=4096 on the intended shared 200-question input:
+
+| Method / reference | Auto correct / 200 | Auto accuracy | Mean charged tokens | Recorded latency | Evidence |
+|---|---:|---:|---:|---:|---|
+| SC, N=2 | 67 | 33.5% | 3469.81 | 79.79 s | Complete raw SC runs |
+| BF | 105 | 52.5% | 2844.49 | 156.50 s | Final team slides; matching raw archive/timing needs confirmation |
+| Adaptive, λ=0 | 167 | 83.5% | 2331 | Not measured online | Adaptive train-200 replay documentation |
+| Semantic-supervision controller | 156 | 78.0% | Not supplied here | Not supplied here | Team presentation, shared-v5 metric |
+| Preference-learning controller | 150 | 75.0% | Not supplied here | Not supplied here | Team presentation, shared-v5 metric |
+| Expected-return controller | 152 | 76.0% | Not supplied here | Not supplied here | Team presentation, shared-v5 metric |
+| Always Continue | 156 | 78.0% | Not supplied here | Not supplied here | Controller's fixed-action reference |
+
+These are descriptive measurements, not a fully hardware/protocol-matched
+leaderboard. Adaptive replay cannot supply latency. BF timing and batching
+need confirmation before computing speedup ratios. The controller evaluation
+contains 98 common terminals and 102 action decisions, not 200 routing choices.
+
+### SC post-hoc diagnostic: terminal markers affect parsing
+
+| B | Original automatic accuracy | EOS-cleaned sensitivity score |
+|---:|---:|---:|
+| 1024 | 0.5% | 0.5% |
+| 2048 | 3.0% | 11.5% |
+| 4096 | 33.5% | 45.5% |
+
+The sensitivity script removes only trailing `<|im_end|>` / `<|endoftext|>`
+spellings from isolated extracted answers. It does not change generation,
+gold or the original default evaluator, and does not overwrite the main scores.
+At the original metric, 199/194/133 questions have no parseable candidate;
+none abstain because of a tied mathematical vote. The diagnostic also reports
+first stored sample, exact-vote, mathematical-vote and gold-oracle coverage.
+The oracle is not deployable, and the first B/2 sample is not a full-budget
+Single baseline. Paired-bootstrap sensitivity intervals describe question
+resampling, not uncertainty over generation seeds or semantic grading.
+
+All methods must be uniformly rescored before reporting a corrected comparison.
+See the [full diagnostic report](https://github.com/muyun-yang/self-consistency/blob/3162f7f/results/sc_diagnostics_20261216/REPORT.md).
+
+### Compared with the literature
+
+| Method family | Literature claim / mechanism | Observation here | Interpretation |
+|---|---|---|---|
+| SC | Marginalize across diverse sampled answers | Original score increases from 0.5% to 33.5% with budget, while extraction is also a bottleneck | N=2 at fixed total B is not the original paper's entire sampling regime; no matched final Single sweep is claimed |
+| s1-style BF | Control reasoning length, including Wait interventions | Reported BF scores increase with B | Decoding-only Qwen3 adaptation; no full s1 training reproduction or isolated Wait-effect ablation |
+| Re-FORC-style continuation | Predict the value of more reasoning | Replay saves about 10–20% tokens against its forced-answer reference while losing 1.5–5.5 accuracy points | Different forecaster/training setup; low-budget savings are largely associated with reservation policy |
+| Learned action selection | Allocate future computation using the current state | Three reported variants obtain 75–78%, versus 78% Always Continue | No demonstrated accuracy gain from learned routing under this metric |
+
+## 5. Discussion
+
+The main lesson is that completion policy and evaluation interfaces matter as
+well as nominal compute. Short SC candidates often fail to reach an answer,
+and trailing control strings can prevent parsing even after an answer exists.
+BF uses an answer reserve; Adaptive pays for probes and reserves capacity;
+those interventions differ from natural SC completion.
+
+The final controller results do not establish a gain over Always Continue.
+Action diversity and agreement are not proof of correctness. A fixed action
+reference, uniform scoring, complete costs and independent development
+selection are necessary to interpret learned routing.
+
+Accuracy-versus-token and latency plots are in the paper source ZIP. They
+explicitly distinguish SC raw records, reported BF measurements and Adaptive
+replay. We do not infer FLOPs, TTFT, TPOT, MFU, energy or four-way speedups from
+output counts alone. Earlier 1.7B, 0.6B, H200 and historical restart studies
+remain separate experiments.
+
+## 6. Repository layout
+
+The intended CACTest layout is:
+
+```text
+CACTest/
+├── README.md
+├── .gitmodules
+├── CONTRIBUTING.md
+├── self_consistency/       # pinned independent method repository
+├── budget_forcing/         # pinned independent method repository
+├── adaptive_restart/       # pinned independent method repository
+├── shared_state_builder/   # pinned common data generator
+├── sources/                # paper and presentation LaTeX
+└── deliverables/           # exact PDFs to upload to CourseWorks
+```
+
+There is no single root requirements file or universal `run_all.sh` that
+reproduces every final method. Dependencies, configs and data contracts live
+in the method repositories. Chen's final controller code is not a current
+CACTest submodule in the inspected snapshot. Do not interpret its absence as
+an available end-to-end reproduction command.
+
+## 7. How to reproduce
+
+For the assembled local package, exact pinned source is under `code_snapshots/`.
+It is a local review archive, not a replacement for public child repositories.
+After installing the pinned CPU dependencies, the root wrapper works with either
+the public SC submodule or its local source snapshot:
 
 ```bash
-git clone --recurse-submodules git@github.com:muyun-yang/CACTest.git
+python3 -m venv .venv-audit
+source .venv-audit/bin/activate
+python -m pip install -r requirements.txt
+bash scripts/reproduce_cpu.sh
+```
+
+No model weights or GPU are loaded by this diagnostic command. The final root
+README is intended to live at CACTest; the local package is additionally useful
+for reviewing the exact source snapshots while child release issues are resolved.
+
+
+### Clone pinned submodules
+
+```bash
+git clone https://github.com/muyun-yang/CACTest.git
 cd CACTest
+# These child repositories are anonymously readable:
+git submodule update --init self_consistency shared_state_builder
 ```
 
-已有 checkout 在保存本地修改并拉取总仓库后执行：
-
-```bash
-git submodule update --init --recursive
-```
-
-如果之前克隆过普通目录或 subtree 版本，先备份修改；迁移遇到目录残留时可重新克隆到新目录。
-私有子仓库的权限独立管理：组员需要对应方法仓库访问权限，只有 CACTest 权限不能打开或下载私有子模块代码。
-
-## SC baseline 与 Branch：最新入口
-
-`self_consistency` 已固定到 `d3edb72`，包括当前 SC baseline、完整三预算结果、
-数学等价投票/评分器，以及 Branch 与共同策略回调接口。
-
-- [SC 运行与复现说明](https://github.com/muyun-yang/self-consistency/blob/d3edb72/docs/TEAM_TRAIN200_SC.md)
-- [固定 200 题与完整原始结果](https://github.com/muyun-yang/self-consistency/blob/d3edb72/results/team_train200_sc/README.md)：Qwen3-14B BF16，L40S，B=1024/2048/4096，N=2。
-- [CPU 补充分析](https://github.com/muyun-yang/self-consistency/blob/d3edb72/results/sc_diagnostics_20261216/REPORT.md)：答案提取/解析漏斗、投票对照、oracle coverage 与结束标记敏感性。
-- [Single 对照与实验命令](https://github.com/muyun-yang/self-consistency/blob/d3edb72/scripts/SC_FINAL_FOLLOWUP.md)：同题同预算 N=1；默认只预览，显式 `--submit` 才提交 GPU。
-- [Branch controller 接口](https://github.com/muyun-yang/self-consistency/blob/d3edb72/docs/CHEN_BRANCH_HANDOFF.md)：自然分支、同基模选择、调用共同策略完成剩余额度。
-
-原始共享 v5 自动分数仍是 **0.5% / 3.0% / 33.5%**。单独清理答案末尾结束标记的
-post-hoc 诊断为 **0.5% / 11.5% / 45.5%**，不能当成全组已统一修复后的比较。
-本次没有更改默认评分器，也没有提交新的 GPU 任务。SC baseline 从原题开始；
-Branch 接收中途 state，两者是不同实验。
-
-已有 checkout 可在保存本地修改后更新：
+For an existing clone, save local work before:
 
 ```bash
 git pull --ff-only origin main
-git submodule update --init --recursive self_consistency
+git submodule update --init self_consistency shared_state_builder
+# Initialize BF/Adaptive too after the owners make them publicly accessible:
+# git submodule update --init --recursive
 ```
 
-## 共用截断状态数据
+Git submodules pin exact commits; they do not automatically track a child
+repository's newest main branch. BF/Adaptive currently return anonymous 404; their owners must make the final
+method code public (or authorize an equivalent public release) for full compliance. No credentials or model weights are stored in this README.
 
-先在 `shared_state_builder` 中用 Qwen3-14B BF16 的普通 Single 推理生成完整 token 轨迹，再选择截断点。它输出 `trajectories.jsonl`、供各 action 共用的 `states.jsonl`，以及**不传给 action** 的 `labels.jsonl`。每个 state 保存精确的 `prompt_ids`/`prefix_ids` 和 `total_budget`、`spent_tokens`、`remaining_tokens`。各方法应读取同一份 `states.jsonl` 和同一组 `state_id`，并使用相同模型 checkpoint、tokenizer 与动作协议。
+### CPU: reproduce the SC diagnostic tables without model generation
 
-公开子仓库不复制整份 MATH-500 测试文件；首次运行会从固定版本的 Hugging Face 地址下载，并校验 SHA-256。安装、运行和 `--resume` 说明见[生成器 README](https://github.com/ml7523/shared-state-builder#readme)。正式 14B BF16 生成需要能装下该模型的 GPU；先确认资源再运行。
-
-本次也把 `budget_forcing` 子模块指向支持这些 state 的版本。它的 `run_action(backend, state, action="continue" | "budget_forcing", protocol=..., seed=...)` 接收上述 token ID 和剩余预算，返回统一的 `status`、`done`、`final_answer`、`finish_reason`、新增及累计 token 成本和 traces。具体协议及已知接口差异见 [BF action 文档](https://github.com/ml7523/budget-forcing/blob/main/docs/SHARED_ACTION_INTERFACE.md)。生成器只创建 state，BF 子模块才执行 action；两者分别更新指针。
-
-## 更新 SC 引用
-
-先在独立 SC 仓库提交并推送，随后在 CACTest 根目录执行：
+From the SC submodule, use Python 3.11 and a separate audit environment:
 
 ```bash
-git pull --ff-only origin main
-git -C self_consistency fetch origin main
-git -C self_consistency checkout origin/main
-git add self_consistency
-git commit -m "Update SC version"
-git push origin main
+cd self_consistency
+python3 -m venv .venv-audit
+source .venv-audit/bin/activate
+python -m pip install -r results/team_train200_sc/evidence/requirements-audit.txt
+python scripts/analyze_sc_diagnostics.py
 ```
 
-checkout 前保存子模块内的修改。总仓库固定一个具体提交，不会自动跟随独立仓库的新提交。
-SC 的安装、测试和运行说明见子模块 README；本总仓库不使用 subtree 同步。
+This checks the bundled raw artifacts and original evaluator source hashes.
+It does not request a GPU or download a tokenizer/model. Outputs are written
+under `results/sc_diagnostics_20261216/`; original runs are not rewritten.
 
-Budget Forcing、Adaptive/Restart 和共用数据生成器的安装与运行说明分别见对应子模块的 README。更新其他引用时，用相应目录替换上例的 self_consistency，并确认对应仓库的目标分支或提交。
+For exact token-to-text and full saved scoring replay:
+
+```bash
+python scripts/replay_sc_evidence.py
+```
+
+That second command may download the pinned tokenizer if it is not cached;
+it does not load model weights. Add `--local-files-only` when cached.
+
+### GPU: regenerate the SC B=4096 result on Modal
+
+From `self_consistency/`, prepare a separate Modal client environment:
+
+```bash
+python3 -m venv .venv-modal
+source .venv-modal/bin/activate
+python -m pip install modal==1.6.3
+python -m modal setup
+
+# Preview only: no GPU call.
+MODAL_SC_GPU=L40S python -m modal run scripts/modal_sc_team.py \
+  --total-budget 4096 --num-samples 2 --batch-size 2 --seed 42 --plan-only
+```
+
+The following command incurs cloud usage and loads the pinned 14B model on
+one L40S. It is a separate step from the preview:
+
+```bash
+MODAL_SC_GPU=L40S python -m modal run --detach scripts/modal_sc_team.py \
+  --total-budget 4096 --num-samples 2 --batch-size 2 --seed 42
+```
+
+Wait for `CLOUD SUBMITTED` before disconnecting. Completion requires a downloaded
+`summary.json` with `complete=true` and 200 aligned records. Follow the printed
+run ID for downloads. Repeat with budgets 1024 and 2048 for the full SC series.
+The remote image pins inference packages; a suitable GPU with enough BF16 model
+and KV-cache capacity is required. No exact regeneration runtime is guaranteed;
+the measured original engine times and all environment records are preserved.
+
+A matched full-budget N=1 follow-up is prepared, but is not part of the
+completed final results:
+
+```bash
+bash scripts/run_sc_single_followup.sh 4096 --plan-only
+# Explicitly submit only when compute is available:
+bash scripts/run_sc_single_followup.sh 4096 --submit
+```
+
+### BF, Adaptive and controller reproduction
+
+Use the matching pinned owner's README and result manifest; do not run an old
+0.6B/MATH-500 pilot and label it the final 14B/train-200 experiment:
+
+- [BF documentation](https://github.com/ml7523/budget-forcing/tree/947491c)
+- [Adaptive train-200 replay and result paths](https://github.com/bowenwan6/adaptive-restart/tree/c1ab3e3#shared-train200-baseline-replay-2026-12-16)
+- [Common state generator](https://github.com/ml7523/shared-state-builder/tree/e099be5)
+- Controller: obtain Chen's final code, checkpoints, exact common-policy prompt
+  and evaluation manifests before claiming independent reproduction.
+
+Raw Adaptive trajectory archives and final BF/controller raw data locations
+must be confirmed by their owners. Public model weights are fetched from
+their original provider; the repository does not redistribute them.
+
+## 8. AI tool use
+
+| Tool | Use | Artifacts / area | Checks performed |
+|---|---|---|---|
+| OpenAI Codex / ChatGPT | Coding, debugging, diagnostics and artifact organization | SC scripts, voter/evaluator support, Branch interface and documentation | CPU tests, original-output checksums, row-level metric replay |
+| OpenAI Codex / ChatGPT | Literature lookup, paper/presentation drafting and plotting support | Paper draft, references, SC figures and presentation notes | Primary publication pages and comparisons against stored measurements; final author review still required |
+
+This records known assistance for the assembled SC/draft artifacts. Every
+member should confirm their own actual tool use and align the paper's
+disclosure with the course policy. AI assistance is not evidence that a
+measurement, citation or grader judgment is correct.
+
+## 9. License and citation
+
+The original top-level integration code and original documentation are provided
+under the [MIT License](LICENSE), subject to [LICENSE_SCOPE.md](LICENSE_SCOPE.md).
+Independent child repositories and the local code snapshots are not silently
+relicensed by the parent. Their owners must license and authorize public release
+of their own code. Dataset and checkpoint terms are documented in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+```bibtex
+@misc{group10_2026_testtime,
+  title  = {Test-Time Compute for Mathematical Reasoning: A Survey and Empirical Study},
+  author = {Yang, Muyun and Lin, Yuetong and Wang, Bowen and Shi, Chen},
+  year   = {2026},
+  note   = {SLLM Fall 2026 Final Project, Columbia University},
+  url    = {https://github.com/muyun-yang/CACTest}
+}
+```

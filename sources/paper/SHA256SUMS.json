@@ -1,0 +1,20 @@
+{
+  "AUTHOR_REVIEW.md": "1ffd2687fcfd7fc5fc8d13e6eef1100e9429e468c16800cdd32437d44a0b72ac",
+  "BUILD_STATUS.json": "b7fed8c8e34ee4d2fdc50e07193a7c93820ee2c1fac0cc60e156160348783ed8",
+  "README.md": "1a57d01a1ea84926a43a48ba1df2f07bacab6ce5d6a3d99cf3c0d61cf8fa5beb",
+  "SOURCE_MAP.json": "bc01a8105df0d23693ae8621ca9c9f8db1703bc296766b34b5516791727461e7",
+  "build.sh": "352199c4c06bcc7a205ab18a78a79699921e37bb25dcf1152f81bad871acc6cd",
+  "data/final_baselines.csv": "eea3852eb1ba626f89cad4fb48dabe32aaba7a4cdd300d3466a85545575ac516",
+  "data/sc_REPORT.md": "e3bf2142f7450910480116d86f8d059b399516dd9b9db9de422a8110b9014924",
+  "data/sc_ablation.tex": "7ddb5ec68d930eeabf839d41a0ea6d6a366da37a2eba9941157f85099765b001",
+  "data/sc_diagnostics.json": "35c66574a6fe0d550e58e5640b40803d7e08463cfa09f5b294dcdb95b4166ba2",
+  "data/sc_funnel.tex": "80246e77c147fd5ed76595cfb5f17a26eff6bbd340b424bcbf396b4ba35522ef",
+  "figures/accuracy_vs_latency.pdf": "55d368ad1231d2932bd88eb69cb7f5702ade273ad5e85ca3a3ead5f861f91b2b",
+  "figures/accuracy_vs_latency.png": "0564f42718b469e32355b8559fa78b0c8fe6db1470665f8f243cf8d07a45b0ba",
+  "figures/accuracy_vs_tokens.pdf": "138b68248d82ed80714a5c9371670634ddf55df6ebc5d31be1a3b2c5c8e08afc",
+  "figures/accuracy_vs_tokens.png": "0f791cc9faa1d4a015f8c275fefb22a8457d99ff46aa33b7da43cacd809712df",
+  "main.pdf": "6ebc0b21b62e1bf6e1424fb63254c8f5eed9dff737d6e71b81d52ba8fad97e60",
+  "main.tex": "972a56f3bdb7cd52027546e3c414f3ed5a3204571fa72c09fd4aa24e4dd0d9a3",
+  "plot_results.py": "670820e94a8a5f54cc309727cc60d1b803374aa9ea5ad972597f5344d3171629",
+  "references.bib": "003475568f742e732a7578d69a33116b88212101fde135d0bb487c313ea88b1e"
+}

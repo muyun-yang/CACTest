@@ -1,0 +1,307 @@
+\documentclass[aspectratio=169,10pt]{beamer}
+\usepackage[T1]{fontenc}
+\usepackage{booktabs,tabularx,amsmath}
+\usepackage{hyperref}
+\usetheme{default}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}[frame number]
+\setbeamercolor{normal text}{fg=black,bg=white}
+\setbeamercolor{structure}{fg=black}
+\setbeamercolor{frametitle}{fg=black,bg=white}
+\setbeamercolor{block title}{fg=black,bg=black!9}
+\setbeamercolor{block body}{fg=black,bg=black!3}
+\setbeamertemplate{itemize item}{\small$\bullet$}
+\newcommand{\repo}{\url{https://github.com/muyun-yang/CACTest}}
+\title{Test-Time Compute for Mathematical Reasoning}
+\subtitle{A Survey and Empirical Study}
+\author{Muyun Yang \quad Yuetong Lin \quad Bowen Wang \quad Chen Shi}
+\institute{Group 10 \quad Columbia University\\Scaling LLMs: Systems, Optimization, and Emerging Paradigms}
+\date{Final Presentation \quad December 2026}
+\begin{document}
+
+\begin{frame}
+\titlepage
+\vspace{-1em}\centering\small\repo
+\end{frame}
+
+\begin{frame}{How should we spend a limited reasoning budget?}
+\begin{columns}[T]
+\column{.48\textwidth}
+\begin{block}{Self-Consistency: breadth}
+Generate multiple solutions and vote on equivalent final answers.
+\end{block}
+\begin{block}{Budget Forcing: depth}
+Extend one reasoning path and reserve room to answer.
+\end{block}
+\column{.48\textwidth}
+\begin{block}{Adaptive Continuation: stopping}
+Forecast whether more reasoning is worth its cost.
+\end{block}
+\begin{block}{Learned Controller: action choice}
+Choose Continue, Restart, Branch, or Stop from the current state.
+\end{block}
+\end{columns}
+\vspace{.5em}
+\textbf{Task:} 200 fixed MATH train questions; frozen Qwen3-14B executor.\\
+\textbf{Metrics:} automatic accuracy, actual tokens, and latency where measured.\\
+\footnotesize Scope changed from the broader proposal. Hardware and online/replay protocols differ; we do not claim a unified latency ranking.
+\end{frame}
+
+\begin{frame}{Map of the field: nine core references}
+\small
+\begin{tabularx}{\textwidth}{p{2.6cm}X X}
+\toprule
+Category & Core references & Main idea\\
+\midrule
+Sequential reasoning & Wei et al. (2022); Muennighoff et al., s1 (2025) & Extend or control one reasoning path\\
+Parallel sampling & Wang et al., SC (2023); Brown et al. (2024) & Sample alternatives and aggregate answers\\
+Verification / search & Lightman et al. (2023); Snell et al. (2024 preprint) & Use feedback to guide selection or search\\
+Adaptive control & Manvi et al. (2024); Zabounidis et al., Re-FORC (2026) & Predict whether extra computation helps\\
+Reasoning-policy training & DeepSeek-AI (2025) & Learn the base reasoning behavior\\
+\bottomrule
+\end{tabularx}
+\vspace{.8em}
+\footnotesize We transfer selected mechanisms, not entire training pipelines. Full citations and limitations are in the paper.
+\end{frame}
+
+\begin{frame}{Self-Consistency: sample and vote}
+\begin{center}
+Same problem $\longrightarrow$ two sampled solutions $\longrightarrow$ final answers $\longrightarrow$ vote
+\end{center}
+\begin{itemize}
+\item No extra model training. Qwen3-14B BF16; thinking enabled.
+\item Total budget $B$ is shared: each path gets at most $B/2$ tokens.
+\item Thinking and final-answer tokens count; prompt tokens do not.
+\item Math-Verify groups equivalent answers: $1/2$ and $0.5$ share votes.
+\item Missing/unparseable answers do not vote; tied largest groups abstain.
+\item One valid answer can win if the other sample is invalid.
+\end{itemize}
+\begin{block}{Important distinction}
+Voting compares predictions with each other. Gold is used only afterward for scoring.
+\end{block}
+\end{frame}
+
+\begin{frame}{Self-Consistency: results and a grading diagnostic}
+\small Qwen3-14B BF16 $\mid$ one L40S $\mid$ same 200 MATH train questions $\mid$ $N=2$
+\begin{center}
+\begin{tabular}{rrrrr}
+\toprule
+Total cap & Auto accuracy & Actual tokens & Latency & Sample length limit\\
+\midrule
+1024 & 0.5\% & 1023.34 & 22.63 s & 99.75\%\\
+2048 & 3.0\% & 1994.78 & 44.80 s & 89.50\%\\
+4096 & 33.5\% & 3469.81 & 79.79 s & 57.50\%\\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{itemize}
+\item Larger per-path allowances improve the recorded automatic score.
+\item Complete raw logs exist for all three budgets; CPU replay has zero row mismatches.
+\item Removing trailing answer-channel EOS spellings gives separate diagnostic scores of 0.5\%, 11.5\%, and 45.5\%.
+\end{itemize}
+\footnotesize Original shared-v5 scores remain unchanged. Cleanup is post-hoc, not a uniformly repaired cross-method comparison or a human audit. A matched full-budget Single follow-up is prepared, not completed.
+\end{frame}
+
+\begin{frame}{Budget Forcing: keep thinking, then answer}
+\begin{center}
+One path $\longrightarrow$ Wait intervention $\longrightarrow$ final answer
+\end{center}
+\begin{itemize}
+\item When thinking ends early, insert ``Wait'' up to three times.
+\item Thinking cap: 75\% of $B$; remaining allowance is available for the answer.
+\item The total budget overrides the intervention limit.
+\item Thinking, controls, and final-answer tokens are charged.
+\end{itemize}
+\begin{block}{Relation to s1}
+Inspired by budget forcing. We do not reproduce s1's full fine-tuning pipeline.
+\end{block}
+\footnotesize Owner: Yuetong. Final 14B configuration is distinct from the earlier 0.6B pilot.
+\end{frame}
+
+\begin{frame}{Budget Forcing: team-reported final measurements}
+\small Qwen3-14B BF16 $\mid$ one L40S $\mid$ 200 MATH train questions
+\begin{center}
+\begin{tabular}{rrrrr}
+\toprule
+Total cap & Auto accuracy & Charged tokens & Latency & Answer truncation\\
+\midrule
+1024 & 7.5\% & 979.01 & 44.34 s & 68.0\%\\
+2048 & 28.5\% & 1822.42 & 90.30 s & 37.5\%\\
+4096 & 52.5\% & 2844.49 & 156.50 s & 13.5\%\\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{itemize}
+\item More budget is associated with higher scores and fewer truncated answers.
+\item BF changes both reasoning depth and the opportunity to answer.
+\item A zero-Wait, reservation-matched control is needed to isolate Wait's effect.
+\end{itemize}
+\footnotesize Source: final team measurements. Matching raw logs, batch settings and timing boundaries still need owner confirmation; no SC/BF speedup ratio is claimed.
+\end{frame}
+
+\begin{frame}{Adaptive Continuation: when is more thinking useful?}
+\begin{center}
+Current prefix $\longrightarrow$ forecast $\psi(h)$ $\longrightarrow$ continue or answer
+\end{center}
+\begin{itemize}
+\item Check every 512 tokens and probe a one-line answer.
+\item Logistic forecaster with 11 signals; trained on 300 separate MATH problems.
+\item Continue only if a feasible future horizon offers enough predicted gain:
+\end{itemize}
+\[
+\max_{h>0}\,[\psi(h\mid s)-\lambda h]>\psi(0\mid s).
+\]
+\begin{itemize}
+\item Team setting: $\lambda=0$. Thinking, paid probes and answer all count.
+\item Re-FORC-style adaptation; not the paper's exact training recipe.
+\end{itemize}
+\footnotesize Owner: Bowen. Final train-200 measurements replay stored H100/SGLang trajectories.
+\end{frame}
+
+\begin{frame}{Adaptive replay: an accuracy--token trade-off}
+\small Same reported train-200 study; rounded mean charged tokens
+\begin{center}
+\begin{tabular}{rrrrr}
+\toprule
+Budget & Forced answer & Tokens & Adaptive ($\lambda=0$) & Tokens\\
+\midrule
+1024 & 68.5\% & 938 & 63.0\% & 755\\
+2048 & 79.5\% & 1682 & 75.0\% & 1449\\
+4096 & 85.0\% & 2580 & 83.5\% & 2331\\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{itemize}
+\item Approximately 10--20\% fewer tokens for 1.5--5.5 accuracy points.
+\item At lower caps, most savings relate to probe reservation; predicted early stops occur on only 1 and 2 of 200 questions.
+\item Offline replay gives token outcomes, not deployed-policy latency.
+\end{itemize}
+\footnotesize This is a within-study reference comparison. It is not a hardware-matched speed comparison with SC or BF.
+\end{frame}
+
+\begin{frame}{State and action: the controller's interface}
+\begin{block}{A state is a snapshot of problem solving}
+Original prompt $P$ + reasoning so far $H$ + spent cost $C$ + total budget $B$.\\
+Remaining allowance: $B-C$.
+\end{block}
+\begin{center}
+State $\longrightarrow$ Controller $\longrightarrow$
+Continue / Restart / Branch / Stop
+\end{center}
+\begin{itemize}
+\item Continue extends the current path; informed Restart begins again with feedback.
+\item Branch samples alternatives, selects with the same base model, and forwards the chosen context.
+\item A common completion policy uses the actual remaining allowance.
+\item All discarded outputs and inserted controls remain charged; gold stays offline.
+\end{itemize}
+\footnotesize The revised Branch adapter is CPU-tested; a historical vote-only smoke is a different protocol. Multiple states from one question must stay in the same split.
+\end{frame}
+
+\begin{frame}{Learned controller: data and execution}
+\begin{center}
+Qwen3-4B controller $\longrightarrow$ frozen Qwen3-14B executor
+\end{center}
+\begin{itemize}
+\item Training return bank: 300 MATH problems, 322 states per method.
+\item 16 anchor problems: $K=32$; 284 ordinary problems: empirical $K=2$--6.
+\item $K$ counts rollout repetitions per state/action, not SC candidates.
+\item Evaluation: 200 problems, total budget 4096.
+\item 102 action decisions at 2048 spent tokens + 98 shared terminal outcomes.
+\item Four actions, evaluation $K=1$.
+\end{itemize}
+\footnotesize Reported in Chen's final slides. Final controller code/configuration release is not yet available in the shared repository; exact pins and full compute ledger require confirmation.
+\end{frame}
+
+\begin{frame}{Three controller training variants}
+\small
+\begin{tabularx}{\textwidth}{p{3.2cm}X X}
+\toprule
+Variant & Training signal & Reported routing behavior\\
+\midrule
+Expected-return learning & 4B LoRA + MLP; maximize sampled return with KL penalty & All 102 test decisions choose Branch at step 800\\
+Semantic supervision & Action cross-entropy + 0.5 arithmetic-claim loss; 31 claim pairs & Continue on 93/102 test decisions\\
+Preference learning & Frozen 4B encoder + linear action head; reliable preferences and soft targets & Continue 43, Restart 6, Branch 49, Stop 4\\
+\bottomrule
+\end{tabularx}
+\vspace{1em}
+\begin{block}{What to check}
+Collapsed routing can hide weak state dependence. More varied choices alone do not prove better answers.
+\end{block}
+\end{frame}
+
+\begin{frame}{Controller result: no gain over Always Continue}
+\small Shared original-gold v5 automatic metric $\mid$ 200 questions $\mid$ $B=4096$
+\begin{center}
+\begin{tabular}{lrr}
+\toprule
+Policy & Correct / 200 & Auto accuracy\\
+\midrule
+Semantic supervision & 156 & 78.0\%\\
+Preference learning & 150 & 75.0\%\\
+Expected-return learning & 152 & 76.0\%\\
+Always Continue & 156 & 78.0\%\\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{itemize}
+\item None exceeds the fixed reference on this metric.
+\item Equal aggregate scores do not establish statistical equivalence.
+\item The 98 shared terminal outcomes contribute to all policies.
+\end{itemize}
+\footnotesize Source: team-reported controller evaluation. Manual audit labels remain separate; comparable online token/latency records are not supplied here.
+\end{frame}
+
+\begin{frame}{What the experiments show}
+\begin{itemize}
+\item \textbf{Completion matters:} short SC paths often end before a usable answer.
+\item \textbf{Extraction matters:} terminal control tokens can change automatic scores without new reasoning.
+\item \textbf{Stopping policy matters:} BF reserves answer room; Adaptive pays for probes.
+\item \textbf{Routing is difficult:} learned policies did not beat Always Continue.
+\item \textbf{Systems costs differ:} output tokens omit prefill, cache behavior and controller inference.
+\end{itemize}
+\begin{block}{Compared with the papers}
+The mechanisms transfer, but not the headline gains: original SC, s1 and Re-FORC use different training, budgets and task settings. Our comparison is descriptive where protocols differ.
+\end{block}
+\end{frame}
+
+\begin{frame}{Next steps that follow from the evidence}
+\begin{enumerate}
+\item Uniformly fix and rescore extraction across all methods.
+\item Add a matched full-budget Single control; then a predeclared breadth sweep.
+\item Match answer reserves and probe reservation to isolate learned decisions.
+\item Repeat with independent seeds and problem-level uncertainty estimates.
+\item Release final controller artifacts and measure true end-to-end cost.
+\end{enumerate}
+\vspace{1em}
+\footnotesize These are follow-ups, not completed experiments added to the result tables.
+\end{frame}
+
+\begin{frame}{Teamwork and AI tool use}
+\small
+\begin{tabularx}{\textwidth}{p{2.3cm}X}
+\toprule
+Member & Contribution\\
+\midrule
+Muyun Yang & SC generation/evaluation, Branch adapter, raw artifacts and CPU diagnostics, shared data collection\\
+Yuetong Lin & BF and Continue, shared-state generator, collection and baseline measurements\\
+Bowen Wang & Adaptive/Restart, forecaster and replay, evaluator fixes, shared trajectories\\
+Chen Shi & Controller variants, action/common-policy integration and evaluation reported in the team deck\\
+\bottomrule
+\end{tabularx}
+\vspace{.7em}
+\textbf{AI tools:} Codex/ChatGPT assisted with coding, debugging, literature lookup,
+artifact organization and drafting. Checks include source inspection, CPU tests,
+checksums and saved-output replay. Authors remain responsible for the final claims.
+\end{frame}
+
+\begin{frame}{Thank you}
+\begin{center}
+\Large How we spend compute matters as much as how much we allow.\\[1.2em]
+\normalsize Questions?\\[1.2em]
+\repo
+\end{center}
+\vspace{1em}
+\small Code, fixed inputs, raw SC records and reproducibility instructions are linked from the repository.
+\end{frame}
+
+\end{document}

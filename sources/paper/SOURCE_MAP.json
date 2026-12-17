@@ -1,0 +1,33 @@
+{
+  "manuscript_role": "Complete IEEEtran working manuscript; other method owners still need to confirm final artifacts and details",
+  "team_slide_source": {
+    "path": "SLLM Project Mid-point Progress (1).pdf",
+    "sha256": "e754f604bc8a4bd47abf6ed931232e577ac5923f599b0ccdb6c99a59f4fe5af3",
+    "role": "BF, Adaptive and controller protocol/measurements; not independent raw replay"
+  },
+  "sc_artifacts": {
+    "release": "4b4bcae",
+    "runs": {
+      "1024": "sc_team_4aa76d7f778e8865",
+      "2048": "sc_team_f7558219b803ada8",
+      "4096": "sc_team_2006b502c1cb6d38"
+    },
+    "source": "results/modal_sc_team/",
+    "evidence": "results/handoffs/sc_train200_full_evidence_v1/"
+  },
+  "historical_1_7b": "Original December 10 main.tex/data; separately labeled preliminary study",
+  "literature": "Nine core primary pages checked December 16, 2026; linked in references.bib",
+  "gpu_generation_performed_for_this_document": false,
+  "sc_posthoc_diagnostics": {
+    "script": "scripts/analyze_sc_diagnostics.py",
+    "script_sha256": "ac036d7df8d2310fe5618b632dcd069360ec2cf580b3e7a972019c264f10ecf0",
+    "results": "results/sc_diagnostics_20261216/",
+    "terminal_cleaned_scores": [
+      0.005,
+      0.115,
+      0.455
+    ],
+    "role": "Separate sensitivity analysis; not revised cross-method official scores",
+    "new_gpu_generation": false
+  }
+}
