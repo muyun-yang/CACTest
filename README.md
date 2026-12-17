@@ -11,7 +11,7 @@ The group's umbrella repository for experiments. Each member maintains their met
 
 `shared_state_builder` generates the truncated reasoning states that every method shares; it does not run the BF, Continue or Branch actions. Other members can add their method repositories the same way.
 
-## adaptive_restart (Bowen)
+## adaptive_restart
 
 This submodule has two parts:
 
