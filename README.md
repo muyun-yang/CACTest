@@ -31,7 +31,7 @@ submodules or mismatched experimental protocols.
 | Muyun Yang | [muyun-yang](https://github.com/muyun-yang) | SC baseline, Branch action, evaluation and shared data |
 | Yuetong Lin | [ml7523](https://github.com/ml7523) | BF baseline, Continue action, shared-state generator |
 | Bowen Wang | [bowenwan6](https://github.com/bowenwan6) | Adaptive continuation, Restart action, forecaster/replay |
-| Chen Shi | Controller release to be confirmed | Controller training and shared-policy integration |
+| Chen Shi | [chen172225](https://github.com/chen172225) | Controller training and shared-policy integration |
 
 Contribution statements are drafts for each author to confirm and synchronize
 with the paper:
@@ -59,6 +59,7 @@ with the paper:
 | BF implementation | [budget-forcing at 947491c](https://github.com/ml7523/budget-forcing/tree/947491c) | Parent-pinned snapshot; final 14B release needs owner confirmation |
 | Adaptive / Restart | [adaptive-restart at c1ab3e3](https://github.com/bowenwan6/adaptive-restart/tree/c1ab3e3) | Includes shared train-200 replay documentation |
 | Shared-state generator | [shared-state-builder at e099be5](https://github.com/ml7523/shared-state-builder/tree/e099be5) | Data preparation; separate from actions and baseline inference |
+| Controller training and shared-policy integration | [state-based-actions-and-learned-control](https://github.com/chen172225) | Data preparation; separate from actions and baseline inference |
 | Paper PDF | [T10_SLLM_Final_Paper.pdf](deliverables/T10_SLLM_Final_Paper.pdf) | Compiled IEEEtran, 10 pages total; final author fact-check needed |
 | Paper LaTeX source | [sources/paper/](sources/paper/) | Includes references, figures, data and build notes |
 | Current presentation | [T10_SLLM_Final_Presentation.pdf](deliverables/T10_SLLM_Final_Presentation.pdf) | 17-slide final-format PDF; repo URL on first and last slides |
