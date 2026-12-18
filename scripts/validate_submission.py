@@ -4,26 +4,30 @@ import csv
 import hashlib
 import json
 import re
-import subprocess
+from pypdf import PdfReader
 
 ROOT = Path(__file__).resolve().parents[1]
 URL = 'https://github.com/muyun-yang/CACTest'
 
 
-def pdf_text(path):
-    return subprocess.check_output(['pdftotext','-layout',str(path),'-'],text=True)
+def pdf_pages(path):
+    return [page.extract_text() or '' for page in PdfReader(path).pages]
 
 
 def main():
     paper=ROOT/'deliverables/T10_SLLM_Final_Paper.pdf'
     slides=ROOT/'deliverables/T10_SLLM_Final_Presentation.pdf'
     assert paper.is_file() and slides.is_file()
-    pages=[p for p in pdf_text(paper).split('\f') if p.strip()]
-    deck=[p for p in pdf_text(slides).split('\f') if p.strip()]
+    pages=pdf_pages(paper)
+    deck=pdf_pages(slides)
     assert URL in pages[0], 'Missing paper first-page repository URL'
     assert URL in deck[0] and URL in deck[-1], 'Missing presentation first/last URL'
-    refs=next(i for i,p in enumerate(pages,1) if 'R EFERENCES' in p or 'REFERENCES' in p)
-    assert 8<=refs<=10, 'Body exceeds the current 8–10-page submission target'
+    heading=re.compile(r'^\s*REFERENCES\s*$',re.MULTILINE)
+    refs=next(i for i,p in enumerate(pages,1) if heading.search(p))
+    refs_text=pages[refs-1]
+    refs_start=heading.search(refs_text).start()
+    body_pages=refs-1+bool(refs_text[:refs_start].strip())
+    assert 8<=body_pages<=10, 'Body must be 8–10 pages, excluding references'
     assert (ROOT/'LICENSE').is_file()
     assert (ROOT/'README.md').is_file()
     assert (ROOT/'requirements.txt').is_file()
@@ -38,7 +42,7 @@ def main():
         if not target.startswith(('https://','http://','#')) and not (ROOT/target).exists():
             missing.append(target)
     assert not missing, f'Broken local README links: {missing}'
-    report=dict(local_file_checks_passed=True,paper_pages=len(pages),references_start_page=refs,
+    report=dict(local_file_checks_passed=True,paper_pages=len(pages),body_pages=body_pages,references_start_page=refs,
         slides=len(deck),paper_first_page_repo=True,slide_first_last_repo=True,
         no_file_over_100mb=True,scientific_and_release_readiness=False,
         unresolved='See READY_STATUS.md; do not treat file validation as evidence completeness',

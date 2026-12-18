@@ -1,0 +1,16 @@
+{
+  "local_file_checks_passed": true,
+  "paper_pages": 11,
+  "body_pages": 10,
+  "references_start_page": 11,
+  "slides": 17,
+  "paper_first_page_repo": true,
+  "slide_first_last_repo": true,
+  "no_file_over_100mb": true,
+  "scientific_and_release_readiness": false,
+  "unresolved": "See READY_STATUS.md; do not treat file validation as evidence completeness",
+  "sha256": {
+    "deliverables/T10_SLLM_Final_Paper.pdf": "8177796ef40b55fe22fbbb393081a5f5223dc9a99c7d161a374702b24da145bf",
+    "deliverables/T10_SLLM_Final_Presentation.pdf": "c08194cf52b5d7a6ecb084b4f3984541867faa6d85ca34e3c274c73d1e7385a2"
+  }
+}

@@ -2,11 +2,12 @@
 
 ## 已完成的文件
 
-- `deliverables/T10_SLLM_Final_Paper.pdf`：IEEEtran 双栏，10页总长；
-  正文在第10页进入参考文献，首页有 GitHub URL。
+- `deliverables/T10_SLLM_Final_Paper.pdf`：IEEEtran 双栏，11页总长；
+  正文10页，参考文献从第11页开始，首页有 GitHub URL。
 - `deliverables/T10_SLLM_Final_Presentation.pdf`：17页黑白最终格式演示；
   首尾页有 GitHub URL，包含 field map、方法、结果、限制、团队分工和 AI 使用。
-- `sources/paper/`、`sources/presentation/`：可编辑 LaTeX 与图表/数据；
+- `sources/paper/` 是旧版 LaTeX 快照，尚未同步最终 Overleaf 源码；
+  `sources/presentation/` 提供可编辑 LaTeX；
   演示 PDF 是官方接受的格式，不要求必须另交 PPTX。
 - 根 README、原创顶层文件 MIT LICENSE、dataset/checkpoint notices。
 - 固定 SC 题单、三预算完整原始记录、CPU 重评与敏感性分析、固定依赖。

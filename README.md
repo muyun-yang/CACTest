@@ -60,8 +60,8 @@ with the paper:
 | Adaptive / Restart | [adaptive-restart at c1ab3e3](https://github.com/bowenwan6/adaptive-restart/tree/c1ab3e3) | Includes shared train-200 replay documentation |
 | Shared-state generator | [shared-state-builder at e099be5](https://github.com/ml7523/shared-state-builder/tree/e099be5) | Data preparation; separate from actions and baseline inference |
 | Controller training and shared-policy integration | [state-based-actions-and-learned-control](https://github.com/chen172225) | Data preparation; separate from actions and baseline inference |
-| Paper PDF | [T10_SLLM_Final_Paper.pdf](deliverables/T10_SLLM_Final_Paper.pdf) | Compiled IEEEtran, 10 pages total; final author fact-check needed |
-| Paper LaTeX source | [sources/paper/](sources/paper/) | Includes references, figures, data and build notes |
+| Paper PDF | [T10_SLLM_Final_Paper.pdf](deliverables/T10_SLLM_Final_Paper.pdf) | Final Overleaf export: 11 pages total, with 10 body pages and references on page 11 |
+| Paper LaTeX source | [sources/paper/](sources/paper/) | Earlier repository snapshot; the final Overleaf source has not yet been synchronized |
 | Current presentation | [T10_SLLM_Final_Presentation.pdf](deliverables/T10_SLLM_Final_Presentation.pdf) | 17-slide final-format PDF; repo URL on first and last slides |
 | Editable presentation source | [Beamer source and speaker guide](sources/presentation/) | PDF is an accepted official format; no PPTX conversion is required |
 | Submission checks | [READY_STATUS.md](READY_STATUS.md) | Separates verified artifacts from missing confirmations |
