@@ -59,7 +59,7 @@ with the paper:
 | BF implementation | [budget-forcing at 947491c](https://github.com/ml7523/budget-forcing/tree/947491c) | Parent-pinned snapshot; final 14B release needs owner confirmation |
 | Adaptive / Restart | [adaptive-restart at c1ab3e3](https://github.com/bowenwan6/adaptive-restart/tree/c1ab3e3) | Includes shared train-200 replay documentation |
 | Shared-state generator | [shared-state-builder at e099be5](https://github.com/ml7523/shared-state-builder/tree/e099be5) | Data preparation; separate from actions and baseline inference |
-| Controller training and shared-policy integration | [state-based-actions-and-learned-control](https://github.com/chen172225) | Data preparation; separate from actions and baseline inference |
+| Controller training and shared-policy integration | [batched_mc](batched_mc/) | Data preparation; separate from actions and baseline inference |
 | Paper PDF | [T10_SLLM_Final_Paper.pdf](deliverables/T10_SLLM_Final_Paper.pdf) | Final Overleaf export: 11 pages total, with 10 body pages and references on page 11 |
 | Paper LaTeX source | [sources/paper/](sources/paper/) | Earlier repository snapshot; the final Overleaf source has not yet been synchronized |
 | Current presentation | [T10_SLLM_Final_Presentation.pdf](deliverables/T10_SLLM_Final_Presentation.pdf) | 17-slide final-format PDF; repo URL on first and last slides |
@@ -110,7 +110,7 @@ mathematical scorer; it is not a learned online verifier for search.
 | SC, N=2 | Parallel sampling | Sample two solutions and vote over mathematically equivalent answers | SC submodule; raw records at three budgets |
 | BF | Sequential scaling | Extend one path with Wait and an answer reserve | BF submodule; final slide values distinguished from older pilot logs |
 | Adaptive continuation | Adaptive stopping | Forecast whether more thinking is useful | Adaptive submodule; reported SGLang/PAT trajectory replay |
-| Learned controller | Adaptive action choice | Select Continue, informed Restart, Branch or Stop | Three training variants in the presentation; final code release to be supplied |
+| Learned controller | Adaptive action choice | Select Continue, informed Restart, Branch or Stop | Batched full-action MC, B=8 states and K=2/action; [code](batched_mc/) |
 | Always Continue | Fixed-action reference | Reference for learned routing | Same reported controller evaluation, B=4096 |
 | Full-budget Single | One sampled solution | Needed for a matched SC breadth/depth control | Final SC N=1 follow-up prepared, not yet measured in this release |
 
@@ -146,7 +146,7 @@ mathematical scorer; it is not a learned online verifier for search.
 | Final SC | One L40S, online vLLM | Python 3.11; vLLM 0.11.0; torch 2.8.0; Transformers 4.55.2; batch=2 problems; N=2; max context=16384; prefix caching; eager mode |
 | Final BF | One L40S, team reported | One path; thinking cap=75% of B; at most 3 Waits; confirm final package versions, batch and timing boundary |
 | Adaptive | One RADIX H100 source run, SGLang 0.5.21; offline replay | Forecaster trained on separate 300 problems; checkpoint every 512 tokens; λ=0 team setting; no online-policy latency |
-| Controller | Qwen3-4B selector, frozen 14B executor | Hardware/versions and inference cost need final owner ledger; evaluation includes 102 decision states and 98 common terminals |
+| Controller | Qwen3-4B selector, frozen 14B executor | Pinned model/runtime configuration in [batched_mc](batched_mc/); exact step-50/100 validation on 32 states |
 | Preliminary Single/SC | One local RTX4060, Transformers | Qwen3-1.7B and MATH-500 indices 10–209; separate experiment |
 
 SC uses temperature 0.6, top-p 0.95, top-k 20, and seed
@@ -194,15 +194,24 @@ At B=4096 on the intended shared 200-question input:
 | SC, N=2 | 67 | 33.5% | 3469.81 | 79.79 s | Complete raw SC runs |
 | BF | 105 | 52.5% | 2844.49 | 156.50 s | Final team slides; matching raw archive/timing needs confirmation |
 | Adaptive, λ=0 | 167 | 83.5% | 2331 | Not measured online | Adaptive train-200 replay documentation |
-| Semantic-supervision controller | 156 | 78.0% | Not supplied here | Not supplied here | Team presentation, shared-v5 metric |
-| Preference-learning controller | 150 | 75.0% | Not supplied here | Not supplied here | Team presentation, shared-v5 metric |
-| Expected-return controller | 152 | 76.0% | Not supplied here | Not supplied here | Team presentation, shared-v5 metric |
-| Always Continue | 156 | 78.0% | Not supplied here | Not supplied here | Controller's fixed-action reference |
 
 These are descriptive measurements, not a fully hardware/protocol-matched
 leaderboard. Adaptive replay cannot supply latency. BF timing and batching
-need confirmation before computing speedup ratios. The controller evaluation
-contains 98 common terminals and 102 action decisions, not 200 routing choices.
+need confirmation before computing speedup ratios.
+
+The final report's batched-MC controller is a separate 32-question validation:
+
+| Exact checkpoint / reference | Correct / 32 | Accuracy | Greedy actions |
+|---|---:|---:|---|
+| Batched MC, step 50 | 18 | 56.25% | 32 Continue |
+| Batched MC, step 100 | 18 | 56.25% | 32 Continue |
+| Fixed Continue, same plan | 18 | 56.25% | 32 Continue |
+
+The run completed 117 updates (936 state appearances, 7488 complete-block
+outcomes); update 118 and planned 150/200 evaluations were cancelled. Step 117
+was not capability-evaluated. No 200-question score is attributed to this model.
+See [batched_mc/README.md](batched_mc/README.md) for the objective, preparation,
+pinned executor protocol, training/evaluation/recovery commands and offline tests.
 
 ### SC post-hoc diagnostic: terminal markers affect parsing
 
@@ -272,9 +281,10 @@ CACTest/
 
 There is no single root requirements file or universal `run_all.sh` that
 reproduces every final method. Dependencies, configs and data contracts live
-in the method repositories. Chen's final controller code is not a current
-CACTest submodule in the inspected snapshot. Do not interpret its absence as
-an available end-to-end reproduction command.
+in the method repositories. The final report's batched-MC controller and its
+minimal shared runtime are included in [batched_mc/](batched_mc/); executor
+repositories remain separately pinned dependencies. Private state archives and
+model weights are not redistributed.
 
 ## 7. How to reproduce
 
@@ -389,8 +399,10 @@ Use the matching pinned owner's README and result manifest; do not run an old
 - [BF documentation](https://github.com/ml7523/budget-forcing/tree/947491c)
 - [Adaptive train-200 replay and result paths](https://github.com/bowenwan6/adaptive-restart/tree/c1ab3e3#shared-train200-baseline-replay-2026-12-16)
 - [Common state generator](https://github.com/ml7523/shared-state-builder/tree/e099be5)
-- Controller: obtain Chen's final code, checkpoints, exact common-policy prompt
-  and evaluation manifests before claiming independent reproduction.
+- [Batched MC controller](batched_mc/README.md): B8/K2 training, original common
+  policy, exact-checkpoint evaluation, fixed Continue reference and offline tests.
+  Historical checkpoints, state archive and fixed validation plan must be supplied
+  separately; the release does not claim an independent rerun of the reported scores.
 
 Raw Adaptive trajectory archives and final BF/controller raw data locations
 must be confirmed by their owners. Public model weights are fetched from

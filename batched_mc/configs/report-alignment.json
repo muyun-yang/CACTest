@@ -1,0 +1,42 @@
+{
+  "report_section": "VII.C\u2013G",
+  "algorithm": "full-action-mc-batched-v1",
+  "historical_run_id": "2b09c4c0b0a21c94e628eb11",
+  "packaging": "Shared runtime/reference helpers extracted; batched collection, update, reward and executor algorithms preserved. New source fingerprints intentionally differ from historical deployment.",
+  "unchanged_executor_sha256": {
+    "branch_completion.py": "e921eb1ab28098e2b9fafe97230bcc288d0a82f2d488ad936fb976cdc5605d88",
+    "completion.py": "6dd6de53023d9aca71d80ff6c5ad736d3d070f53d59bd24beac4436fcc8623e9",
+    "contracts.py": "1019f1ae0e6919fe3c1436ff75c246074c9d405699c78d85e1d7fdb199f9239f",
+    "data.py": "4532b07bf8094dd83a4120ff2ee1935c30bae341c0e07f420bfb9703580e1941",
+    "policy.py": "bb90acaf054f7ce71a7e658a970e1eb7733ee11707e2020de102e47d81bad606",
+    "scoring.py": "46f1abef33fa264586fc63e35c209bd6c7a5686b80f2133e5c3e5c80a0922a61",
+    "stop.py": "20bdf1e7adef439d27def744d5ca13a6ed431ea84a6ed395cb80d6800de0225b",
+    "team.py": "9d8eac8093635101ccbacae8652249a231bcecda6cef3ad487a398e6ca6da6f6"
+  },
+  "completed_updates": 117,
+  "state_appearances": 936,
+  "complete_block_outcomes": 7488,
+  "evaluated_checkpoints": [
+    50,
+    100
+  ],
+  "validation_questions": 32,
+  "correct": [
+    18,
+    18
+  ],
+  "greedy_actions": {
+    "continue": 32,
+    "restart": 0,
+    "branch": 0,
+    "stop": 0
+  },
+  "final_117_capability_evaluated": false,
+  "batch_200_question_score": null,
+  "relocated_imports": {
+    "backends.py": {
+      "change": "Import unchanged RNG helpers from runtime instead of the removed standalone trainer",
+      "sha256": "fe9a21dd6452eea449132689b52fa0a47cf58cbe84086802db76b2be8bb3a2f4"
+    }
+  }
+}

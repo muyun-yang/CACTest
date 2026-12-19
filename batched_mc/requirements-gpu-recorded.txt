@@ -1,0 +1,16 @@
+# Solver identity matches the supplied HF trajectory collection.
+# Additional controller/scorer packages are verified after installation.
+--extra-index-url https://download.pytorch.org/whl/cu124
+torch==2.6.0+cu124
+transformers==5.20.2
+accelerate==1.15.0
+datasets==5.1.0
+huggingface-hub==2.2.0
+tokenizers==0.23.3
+safetensors==0.8.0
+numpy==2.2.6
+sympy==1.13.1
+peft==0.22.0
+math-verify==0.9.0
+latex2sympy2-extended==1.11.0
+antlr4-python3-runtime==4.13.2

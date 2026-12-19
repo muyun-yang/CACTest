@@ -1,0 +1,22 @@
+{
+  "checked_on": "2026-12-04",
+  "repositories": [
+    {
+      "directory": "budget-forcing",
+      "url": "https://github.com/ml7523/budget-forcing.git",
+      "commit": "a7d8712cfae63dbf9b510aa8a62be209bc525858",
+      "source_ref": "codex/chen-action-interface",
+      "note": "Reviewed 2026-12-04 delivery branch; not yet merged into main."
+    },
+    {
+      "directory": "adaptive-restart",
+      "url": "https://github.com/bowenwan6/adaptive-restart.git",
+      "commit": "3bbf0d7ea8dc33988fd8bbc4c07479bb98ce0a37"
+    },
+    {
+      "directory": "self-consistency",
+      "url": "https://github.com/muyun-yang/self-consistency.git",
+      "commit": "8413b15c8ea055b432701e7dc3081a65651cf18e"
+    }
+  ]
+}

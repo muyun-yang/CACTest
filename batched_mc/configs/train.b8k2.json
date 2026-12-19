@@ -1,0 +1,90 @@
+{
+  "actions": [
+    "continue",
+    "restart",
+    "branch",
+    "stop"
+  ],
+  "policy": {
+    "kind": "hf",
+    "model": "Qwen/Qwen3-4B",
+    "revision": "1cfa9a7208912126459214e8b04321603b3df60c",
+    "solver_tokenizer": "Qwen/Qwen3-14B",
+    "solver_revision": "40c069824f4251a91eefaf281ebe4c544efd3e18",
+    "dtype": "bfloat16",
+    "max_length": 6144,
+    "lora": true,
+    "lora_rank": 8,
+    "lora_alpha": 16,
+    "target_modules": [
+      "q_proj",
+      "v_proj"
+    ],
+    "gradient_checkpointing": false,
+    "head": {
+      "hidden_sizes": [
+        512,
+        128
+      ]
+    }
+  },
+  "backend": {
+    "factory": "rl_controller.team:team_backend",
+    "config": {
+      "bf_repo": "external/budget-forcing",
+      "ar_repo": "external/adaptive-restart",
+      "sc_repo": "external/self-consistency",
+      "solver": {
+        "model": "Qwen/Qwen3-14B",
+        "revision": "40c069824f4251a91eefaf281ebe4c544efd3e18",
+        "dtype": "bfloat16",
+        "device": "cuda:0"
+      },
+      "action_budget": 512,
+      "minimum_remaining_tokens": 1024,
+      "sampling": {
+        "temperature": 0.6,
+        "top_p": 0.95,
+        "top_k": 20
+      },
+      "branch": {
+        "num_branches": 2,
+        "selector_budget": 256,
+        "selector_max_new_tokens": 32,
+        "invalid_selection_policy": "all_branches_to_shared_policy"
+      },
+      "shared_policy": {
+        "answer_reserve": 256
+      }
+    }
+  },
+  "scorer": {
+    "factory": "rl_controller.scoring:team_scorer",
+    "config": {
+      "sc_repo": "external/self-consistency",
+      "labels": "data/rl-fixed-filtered-2026-12-04/labels.jsonl",
+      "questions": "data/rl-fixed-filtered-2026-12-04/questions.jsonl"
+    }
+  },
+  "data": {
+    "train": "data/rl-fixed-filtered-2026-12-04/train.jsonl",
+    "validation": "data/rl-fixed-filtered-2026-12-04/validation.jsonl",
+    "test": "data/rl-fixed-filtered-2026-12-04/test.jsonl",
+    "metadata": "data/rl-fixed-filtered-2026-12-04/metadata.jsonl"
+  },
+  "training": {
+    "seed": 42,
+    "device": "cuda:0",
+    "steps": 200,
+    "states_per_batch": 8,
+    "learning_rate": 0.0001,
+    "weight_decay": 0.0,
+    "beta": 0.02,
+    "max_grad_norm": 1.0,
+    "checkpoint_every": 1,
+    "remaining_budget_weight": 0.1,
+    "minimum_remaining_tokens": 1024,
+    "rollouts_per_action": 2
+  },
+  "algorithm": "full-action-mc-batched-v1"
+}
